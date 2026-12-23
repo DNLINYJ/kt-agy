@@ -675,6 +675,7 @@ def start_prompt(msg_id, params: dict) -> None:
                 for b in params.get("prompt") or []
                 if b.get("type") == "text"
             )
+            text = text.rpartition("\n\n")[2]
             if text.startswith("reject-steer"):
                 reply(msg_id, error={"code": -32603, "message": "cannot steer now"})
                 return

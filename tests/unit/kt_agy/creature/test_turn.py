@@ -137,7 +137,8 @@ class TestSteerAndInterrupt:
             await until(lambda: prompts(agy) == ["slow 1.5"])
             await creature.inject_input("also say KIWI")
             result = await turn
-            assert prompts(agy) == ["slow 1.5", "also say KIWI"]
+            first, second = prompts(agy)
+            assert first == "slow 1.5" and second.endswith("\n\nalso say KIWI")
             assert (
                 "slow done" in result.text and "[steer: also say KIWI]" in result.text
             )
@@ -155,7 +156,8 @@ class TestSteerAndInterrupt:
             await creature.inject_input("reject-steer please")
             result = await turn
             assert result.status == "ok" and "slow done" in result.text
-            assert prompts(agy) == ["slow 1", "reject-steer please"]
+            assert "[steer:" not in result.text
+            assert prompts(agy)[1].endswith("\n\nreject-steer please")
 
     async def test_interrupt_cancels_the_agy_turn(self, agy, tmp_path):
         creature, _ = build_agy(tmp_path)
