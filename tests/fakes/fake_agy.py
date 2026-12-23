@@ -26,9 +26,11 @@ A prompt's first word picks its script:
 - a prompt starting ``reject-steer`` that would steer a running turn is
   refused with a JSON-RPC error and the turn goes on
 - ``image`` / ``plan``: an image reply / a plan update
+- ``context <n> ...``: model calls that use so many tokens of the context
 
 A leading ``[origin]: `` (KT's channel / trigger prefix) is echoed as
-``heard [origin]`` and the rest of the text picks the script.
+``heard [origin]`` and the rest of the text picks the script. What KT puts in
+front of a message, with an empty line between, does not count.
 
 Behaviour mirrors agy 1.5.20: a prompt during a running turn steers it (the
 earlier request answers ``end_turn`` at once); sessions, their history and
@@ -524,6 +526,7 @@ def run_prompt(msg_id, params: dict) -> None:
     text = " ".join(b.get("text", "") for b in blocks if b.get("type") == "text")
     history.setdefault(sid, []).append(text)
     save_state()
+    text = text.rsplit("\n\n", 1)[-1]
     origin = re.match(r"^(\[[^\]]*\]): ", text)
     if origin:
         text = text[origin.end() :]
@@ -632,12 +635,15 @@ def run_prompt(msg_id, params: dict) -> None:
             },
         )
         chunk(sid, "planned")
+    used = [int(number) for number in rest.split()] if word == "context" else [42]
     with state_lock:
         turn = active.pop(sid, {"msg_id": msg_id, "steers": []})
     for steered in turn["steers"]:
         chunk(sid, f" [steer: {steered}]")
     cancelled.discard(sid)
-    update(sid, {"sessionUpdate": "usage_update", "used": 42, "size": 1048576})
+    for tokens in used:
+        size = 1048576
+        update(sid, {"sessionUpdate": "usage_update", "used": tokens, "size": size})
     reply(
         turn["msg_id"],
         {

@@ -36,6 +36,7 @@ class AgyCreature(
             "model",
             "usage",
             "activity",
+            "compaction",
             "thoughts",
             "images",
         }

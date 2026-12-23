@@ -236,8 +236,10 @@ Owner actions (`POST /api/extensions/owner/call`, owner `package:kt-agy`):
   `AGENTS.md`, `GEMINI.md` and `.agents/` (including its `hooks.json`).
   `--gemini-dir` isolates only the personal configuration.
 - KT compaction and history edits (regenerate, edit, rewind, continuing
-  another branch) are not available: agy owns the conversation. agy may
-  compact on its own.
+  another branch) are not available: agy owns the conversation.
+- agy compacts on its own and does not say so. This package takes it as
+  compacted when the context it reports falls to half or less; the creature's
+  memory notes then go to agy again with the next message (KohakuTerrarium 3.0).
 - agy sends thoughts only on some turns.
 - A prompt, folder or tool-set change restarts agy at the next turn (a few
   seconds); the conversation is kept through `session/resume`.

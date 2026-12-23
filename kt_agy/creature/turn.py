@@ -17,6 +17,7 @@ from kohakuterrarium.utils.logging import get_logger
 from kt_agy.acp import events as ev
 from kt_agy.acp.content import ContentBlock
 from kt_agy.acp.session import AcpSession
+from kt_agy.creature.compaction import CompactionWatch
 from kt_agy.creature.render import (
     agent_error,
     call_args,
@@ -79,6 +80,7 @@ class AgyTurnMixin:
     def _init_agy_turn_state(self) -> None:
         self._agy_turn: AgyTurn | None = None
         self._agy_last_usage: dict[str, Any] = {}
+        self._agy_compaction = CompactionWatch()
 
     def _agy_blocks(self, inputs: list[ExternalInput]) -> list[ContentBlock]:
         client = self._agy_client
@@ -102,6 +104,8 @@ class AgyTurnMixin:
         for event in session.drain():
             if isinstance(event, ev.ConfigOptionUpdate):
                 session.config_options = event.config_options
+            elif isinstance(event, ev.UsageUpdate):
+                await self._agy_watch_context(event)
         turn = AgyTurn(session)
         self._agy_turn = turn
         try:
@@ -275,10 +279,21 @@ class AgyTurnMixin:
                     self._agy_last_usage,
                     **turn_usage(None, turn.used, turn.size),
                 )
+                await self._agy_watch_context(event)
             case ev.ConfigOptionUpdate():
                 turn.session.config_options = event.config_options
             case _:
                 return
+
+    async def _agy_watch_context(self, event: ev.UsageUpdate) -> None:
+        """Tell KT when agy compacted its context."""
+        before = self._agy_compaction.fell_from(event.session_id, event.used)
+        if before is not None:
+            detail = f"agy compacted its context: {before:,} to {event.used:,} tokens"
+            await self.host.emit_activity(
+                "compact_done",
+                {"detail": detail, "before": before, "after": event.used},
+            )
 
     async def _agy_tool_event(
         self, turn: AgyTurn, event: ev.ToolCall | ev.ToolCallUpdate
