@@ -4,7 +4,7 @@ A [KohakuTerrarium](https://github.com/Kohaku-Lab/KohakuTerrarium) package that
 runs **your own, already signed-in Google Antigravity CLI (`agy`)** as a KT
 creature: `AgyCreature`, an external creature whose reasoning loop is agy.
 
-Needs KohakuTerrarium 2.2.5 or newer (the `ExternalCreature` API) and
+Needs KohakuTerrarium 3.0.0 or newer (0.1.x runs on 2.2.5 and later 2.x) and
 agy 1.5.0 or newer.
 
 ## Rules this package follows
