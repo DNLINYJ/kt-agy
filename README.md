@@ -208,7 +208,7 @@ default; Catalog → Installed has its switch.
 **agy creatures** tab (raw routes `kt_agy.ui.api:router`, served under
 `/api/ext/kt-agy/`):
 
-- **Running agy creatures** of your engine in this KT process: name, KT
+- **Running agy creatures** of yours in this KT: name, KT
   session, agy session id, model / thought level / mode, the last context use
   (used / size) and the state (`idle`, `turn running`, `steering`, `waiting
   for approval`, `agy not running`), with **Open session**. The list
@@ -216,16 +216,17 @@ default; Catalog → Installed has its switch.
 - **Saved agy homes** under `<KT config dir>/kt-agy/creatures/`: size, last
   use, and a mark when the home's KT session file no longer exists (or when a
   home has no session record). **Remove** deletes a home after a
-  confirmation. A home in use (a creature open in this process, or a running
-  agy of another KT process) cannot be removed. Listing and removing homes
+  confirmation. A home in use (a creature of any account open in this KT, or a
+  running agy of another KT) cannot be removed. When KT cannot tell because
+  its creatures do not answer, all homes stay. Listing and removing homes
   need the admin rule (`require_admin`: the admin token, and the admin role
   under multi-user mode).
 
 | Route | Purpose |
 |---|---|
-| `GET /api/ext/kt-agy/creatures` | running agy creatures of the caller's engine |
+| `GET /api/ext/kt-agy/creatures` | the caller's running agy creatures |
 | `GET /api/ext/kt-agy/homes` | saved homes (admin) |
-| `DELETE /api/ext/kt-agy/homes/{name}` | remove a saved home (admin); 409 when in use, 404 when unknown |
+| `DELETE /api/ext/kt-agy/homes/{name}` | remove a saved home (admin); 409 when in use, 503 when the creatures do not answer, 404 when unknown |
 
 Owner actions (`POST /api/extensions/owner/call`, owner `package:kt-agy`):
 `refresh` (check agy again) and `save_defaults` (`{"defaults": {...}}`).

@@ -8,14 +8,16 @@ import pytest
 from fastapi import FastAPI
 
 from kohakuterrarium.api.auth.config import AuthConfig
-from kohakuterrarium.api.ext import current_engine
+from kohakuterrarium.api.ext import EXT_PACKAGE_SCOPE_KEY, current_service, package_node
+from kohakuterrarium.api.ext.package_node import PackageNode
 from kohakuterrarium.core.config.types import AgentConfig
+from kohakuterrarium.errors import NotFoundError
 from kohakuterrarium.terrarium.engine.engine import Terrarium
+from kohakuterrarium.terrarium.service.service import LocalTerrariumService
 
+from kt_agy.creature import registry
 from kt_agy.creature.home import homes_root, new_home, write_session_marker
 from kt_agy.ui.api import router
-
-pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="the fake agy is POSIX")
 
 CONFIG = """\
 name: agyc
@@ -34,17 +36,94 @@ output:
 def app_for(engine, auth: AuthConfig | None = None) -> FastAPI:
     app = FastAPI()
     app.include_router(router)
-    app.dependency_overrides[current_engine] = lambda: engine
+    app.dependency_overrides[current_service] = lambda: LocalTerrariumService(engine)
     app.state.auth_config = auth or AuthConfig()
     return app
 
 
 def client(app: FastAPI) -> httpx.AsyncClient:
+    async def served(scope, receive, send):
+        await app({**scope, EXT_PACKAGE_SCOPE_KEY: "kt-agy"}, receive, send)
+
     return httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=app), base_url="http://test"
+        transport=httpx.ASGITransport(app=served), base_url="http://test"
     )
 
 
+class OtherProcess:
+    """A node in another process, which answers with a list or fails."""
+
+    def __init__(self, answer):
+        self.answer = answer
+
+    def connected_nodes(self):
+        return ()
+
+    async def node_call(self, name, args, *, node):
+        assert args["function"] == "homes_in_use"
+        if isinstance(self.answer, Exception):
+            raise self.answer
+        return self.answer
+
+
+class OpenCreature:
+    """What the registry reads of an open creature whose agy does not run."""
+
+    def __init__(self, home):
+        self._agy_home = home
+
+
+@pytest.mark.parametrize(
+    "others, status",
+    [
+        ([[]], 200),
+        ([[], []], 200),
+        ([["this home"]], 409),
+        ([[], ["this home"]], 409),
+        ([[], ConnectionError("the node is starting")], 503),
+        ([NotFoundError("an older kt-agy without this function")], 503),
+        ([None], 503),
+    ],
+)
+async def test_a_home_goes_only_when_every_node_says_it_is_free(
+    others, status, isolated_config
+):
+    home = new_home("idle")
+    home.kt_dir.mkdir(parents=True)
+    nodes = [
+        OtherProcess([str(home.root)] if one == ["this home"] else one)
+        for one in others
+    ]
+    app = app_for(None)
+    app.dependency_overrides[package_node] = lambda: PackageNode(
+        "kt-agy", nodes[0], lambda: nodes
+    )
+    async with client(app) as http:
+        gone = await http.delete(f"/homes/{home.root.name}")
+        assert gone.status_code == status, gone.text
+        assert home.root.exists() is (status != 200)
+        listed = await http.get("/homes")
+        assert listed.status_code == (503 if status == 503 else 200)
+
+
+async def test_an_open_creature_keeps_its_home_while_agy_does_not_run(
+    kt_agy_installed,
+):
+    home = new_home("idle")
+    home.kt_dir.mkdir(parents=True)
+    creature = OpenCreature(home)
+    registry.track(creature)
+    async with Terrarium() as engine:
+        async with client(app_for(engine)) as http:
+            url = f"/homes/{home.root.name}"
+            assert (await http.delete(url)).status_code == 409
+            assert home.root.exists()
+            registry.untrack(creature)
+            assert (await http.delete(url)).status_code == 200
+            assert not home.root.exists()
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the fake agy is POSIX")
 async def test_creatures_homes_and_guarded_removal(
     kt_agy_installed, agy_on_path, tmp_path
 ):

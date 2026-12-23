@@ -116,8 +116,7 @@ def _usage(root: Path) -> tuple[int, float]:
 def list_homes(live_roots: set[Path]) -> list[dict[str, Any]]:
     """Every saved home with size, last use and KT session state. Can be to_thread.
 
-    ``live_roots`` are the resolved homes of creatures running in this
-    process. ``session`` is ``present`` / ``missing`` / ``unknown`` (no
+    ``live_roots`` are the resolved homes of KT's running creatures. ``session`` is ``present`` / ``missing`` / ``unknown`` (no
     record: a home made before records were kept, or never saved).
     """
     root = homes_root()

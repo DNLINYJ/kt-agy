@@ -85,6 +85,7 @@ ui:
     en: ui/i18n/en.json
   handler: kt_agy.ui.owner:AgyUI
   api: kt_agy.ui.api:router
+  node: kt_agy.ui.node
   contributes:
     - kind: settings
       id: agy

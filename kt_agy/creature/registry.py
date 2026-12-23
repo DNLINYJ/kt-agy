@@ -1,7 +1,7 @@
 """The ``AgyCreature`` instances open in this process, across every engine.
 
 A creature is tracked from ``open_harness`` to ``close_harness``. The
-dashboard uses it to refuse removing the home of a creature still open here.
+dashboard asks for it through ``ui.node``, to keep the homes creatures use.
 """
 
 import weakref
