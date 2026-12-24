@@ -90,7 +90,7 @@ class TestAgyCreatureInTerrarium:
             agent = ext.agent
             # --- built from the folder as the bound class, agy started ----
             assert isinstance(agent, AgyCreature)
-            assert agent.llm_identifier() == "agy/gemini-4-hydrogen"
+            assert agent.llm_identifier() == "agy/gemini-4-hydrogen@thought_level=low"
             [argv] = [m["argv"] for m in agy.received() if "argv" in m]
             home = Path(argv[argv.index("--gemini-dir") + 1])
             assert "--agent" not in argv

@@ -101,16 +101,21 @@ class TestLifecycle:
             await creature.run("echo again")
             assert len(argv_lines(agy)) == 1 and len(sent(agy, "session/new")) == 1
 
-            # --- a prompt change restarts agy and resumes the session -----
-            creature.update_system_prompt("Extra rule.")
+            # --- an addition comes with the next message, to the same agy -
+            creature.update_system_prompt("Be brief.")
+            await creature.run("echo added")
+            assert "Be brief." in json.dumps(sent(agy, "session/prompt")[-1])
+            assert len(argv_lines(agy)) == 1
+
+            # --- a new prompt restarts agy and resumes the session --------
+            creature.update_system_prompt("Extra rule.", replace=True)
             result = await creature.run("sysprompt")
-            assert result.text == "APPEND=You are agyc.\n\nExtra rule."
+            assert result.text == "APPEND=Extra rule."
             assert len(argv_lines(agy)) == 2
             [resumed] = sent(agy, "session/resume")
             assert resumed["sessionId"] == "s-1"
-            assert resumed["_meta"]["antigravity"]["systemPrompt"]["append"].endswith(
-                "Extra rule."
-            )
+            told = resumed["_meta"]["antigravity"]["systemPrompt"]["append"]
+            assert told == "Extra rule."
             assert len(sent(agy, "session/close")) == 1
             options = [p["configId"] for p in sent(agy, "session/set_config_option")]
             assert options.count("model") == 2
@@ -151,9 +156,9 @@ class TestLifecycle:
             result = await creature.run('tool glob {"pattern": "*.txt"}')
             assert "notes.txt" in result.text
 
-            creature.update_system_prompt("Be brief.")
+            creature.update_system_prompt("Be brief.", replace=True)
             result = await creature.run("sysprompt")
-            assert result.text == "AGENT=You are agyc.\n\nBe brief."
+            assert result.text == "AGENT=Be brief."
             assert len(argv_lines(agy)) == 2
 
     async def test_append_mode_removes_a_stale_custom_agent(self, agy, tmp_path):
