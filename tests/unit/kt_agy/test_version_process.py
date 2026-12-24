@@ -33,8 +33,11 @@ def test_parse_and_floor():
         parse_version("unknown")
     require_supported((1, 5, 0))
     require_supported((2, 0, 0))
-    with pytest.raises(AgyVersionError, match=r"1\.4\.99 is too old.*>= 1\.5\.0"):
+    with pytest.raises(
+        AgyVersionError, match=r"1\.4\.99 is too old.*>= 1\.5\.0"
+    ) as old:
         require_supported((1, 4, 99))
+    assert old.value.refusal == {"kind": "program", "note": str(old.value)}
 
 
 async def test_read_version_from_binary(fake_agy):
@@ -53,8 +56,9 @@ def test_find_agy(fake_agy, monkeypatch, tmp_path):
     monkeypatch.delenv("KT_AGY_BIN")
     monkeypatch.setenv("PATH", str(tmp_path / "empty"))
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
-    with pytest.raises(AgyNotFoundError):
+    with pytest.raises(AgyNotFoundError) as missing:
         find_agy()
+    assert missing.value.refusal["kind"] == "program"
     monkeypatch.setenv("KT_AGY_BIN", str(fake_agy.binary))
     with pytest.raises(AgyNotFoundError, match="agy_path"):
         find_agy(str(tmp_path / "missing" / "agy"))

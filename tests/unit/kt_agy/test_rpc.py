@@ -87,8 +87,10 @@ async def test_error_answers_raise_typed_errors(pair):
             "error": {"code": -32000, "message": "Authentication required"},
         }
     )
-    with pytest.raises(AcpAuthRequired):
+    with pytest.raises(AcpAuthRequired) as signed_out:
         await task
+    told = {"kind": "sign_in", "command": "agy acp --login"}
+    assert signed_out.value.refusal == told
 
 
 async def test_notifications_keep_order_and_peer_requests_are_answered(pair):

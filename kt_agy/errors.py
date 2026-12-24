@@ -1,9 +1,14 @@
-"""Typed errors raised by kt-agy, all under KohakuTerrarium's ``KTError``."""
+"""Typed errors raised by kt-agy, all under KohakuTerrarium's ``KTError``.
+
+An error with a ``refusal`` tells KohakuTerrarium 3.0 what is wrong, so that it shows
+a heading and a way out: a ``kind``, and the ``command`` to sign in or a ``note``.
+"""
 
 from kohakuterrarium.errors import KTError
 
+SIGN_IN_COMMAND = "agy acp --login"
 SIGN_IN_HINT = (
-    "Sign in to Antigravity yourself: run `agy acp --login` in a terminal. "
+    f"Sign in to Antigravity yourself: run `{SIGN_IN_COMMAND}` in a terminal. "
     "kt-agy never handles credentials."
 )
 
@@ -12,11 +17,19 @@ class AgyError(KTError, RuntimeError):
     """Base class for every kt-agy failure."""
 
 
-class AgyNotFoundError(AgyError, FileNotFoundError):
+class AgyUnusableError(AgyError):
+    """No ``agy`` that kt-agy can start is installed."""
+
+    @property
+    def refusal(self) -> dict[str, str]:
+        return {"kind": "program", "note": str(self)}
+
+
+class AgyNotFoundError(AgyUnusableError, FileNotFoundError):
     """The ``agy`` binary could not be located."""
 
 
-class AgyVersionError(AgyError):
+class AgyVersionError(AgyUnusableError):
     """The installed ``agy`` is older than kt-agy supports."""
 
 
@@ -44,6 +57,8 @@ class AcpRpcError(AgyError):
 
 class AcpAuthRequired(AcpRpcError):
     """``agy acp`` answered ``Authentication required`` (code -32000)."""
+
+    refusal = {"kind": "sign_in", "command": SIGN_IN_COMMAND}
 
     def __init__(self, message: str, data: object = None):
         super().__init__(-32000, message, data)

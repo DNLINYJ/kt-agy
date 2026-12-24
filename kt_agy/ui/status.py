@@ -10,10 +10,10 @@ from typing import Any
 
 from kt_agy.acp.process import locate_agy
 from kt_agy.discovery import PROBE_CACHE, AgyProbe
-from kt_agy.errors import AcpAuthRequired, AgyError
+from kt_agy.errors import SIGN_IN_COMMAND, AcpAuthRequired, AgyError
 from kt_agy.version import MIN_AGY_VERSION, format_version, read_version
 
-LOGIN_COMMAND = "agy acp --login"
+LOGIN_COMMAND = SIGN_IN_COMMAND
 
 
 def probe_fields(probe: AgyProbe) -> dict[str, Any]:

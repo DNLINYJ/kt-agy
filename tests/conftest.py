@@ -6,6 +6,7 @@ routes every provider factory to ``ScriptedLLM`` and makes building a real
 provider raise, so no test can reach a real model, credential or login.
 """
 
+import importlib.util
 import json
 import os
 import stat
@@ -64,8 +65,11 @@ def no_real_llm(monkeypatch):
     async def refuse_login(*args, **kwargs):
         raise AssertionError("a test tried to start a real provider login")
 
-    monkeypatch.setattr("kohakuterrarium.llm.codex.auth.oauth_login", refuse_login)
-    monkeypatch.setattr("kohakuterrarium.llm.codex.provider.oauth_login", refuse_login)
+    # KohakuTerrarium 3.0 has the login in a module of its own.
+    new = importlib.util.find_spec("kohakuterrarium.llm.codex.sign_in") is not None
+    for module in ("sign_in.flow",) if new else ("auth", "provider"):
+        place = f"kohakuterrarium.llm.codex.{module}.oauth_login"
+        monkeypatch.setattr(place, refuse_login)
     for name in set(PROVIDER_KEY_MAP.values()) | set(CATALOG_KEY_ENVS.values()):
         monkeypatch.delenv(name, raising=False)
     seam = install_llm_seam(monkeypatch)
