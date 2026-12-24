@@ -259,7 +259,7 @@ Owner actions (`POST /api/extensions/owner/call`, owner `package:kt-agy`):
 | `kt_agy.creature` | `AgyCreature`: `assembly` (the class), `harness` (process, home, session, resume), `turn` (prompts, steering, interrupt, update mapping), `model` (model / thought level / mode), `tools` (KT tools and sub-agents for the bridge), `policy` (PreToolUse hook host, approvals), `status` (dashboard snapshot), `options`, `defaults` (package defaults file), `home` (homes, session records, listing, removal), `registry` (creatures open in this process), `render` (pure value translations). |
 | `kt_agy.acp` | Asyncio ACP client: starts `agy acp`, checks the version, does JSON-RPC framing, routes answers and notifications, manages sessions, parses `session/update` events, builds prompt content. |
 | `kt_agy.channel` | Local loopback channel between the helpers that agy starts and the KT process (token-checked TCP on `127.0.0.1`; the connection file is `0600`). |
-| `kt_agy.mcp_bridge` | Stdio MCP server that agy starts; forwards tool listing and calls to a KT tool host. A cancelled MCP call cancels the KT call. |
+| `kt_agy.mcp_bridge` | Stdio MCP server that agy starts; forwards tool listing and calls to a KT tool host. A cancelled MCP call cancels the KT call. A call whose connection breaks is not sent again: agy is told that its outcome is unknown. |
 | `kt_agy.workspace` | Agy home layout, custom agent files, `hooks.json`, and the hook command that asks a KT hook host. |
 | `kt_agy.provider` | The `agy` backend's class: model discovery and `kt doctor` only. |
 | `kt_agy.discovery` | The no-prompt `session/new` probe (models, default model, account tier) and its cache. |

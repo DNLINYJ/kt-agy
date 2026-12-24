@@ -18,7 +18,7 @@ from kt_agy.channel.protocol import (
     encode,
     read_info,
 )
-from kt_agy.errors import BridgeAuthError, BridgeError
+from kt_agy.errors import BridgeAuthError, BridgeError, BridgeLostError
 
 
 class ChannelClient:
@@ -82,7 +82,7 @@ class ChannelClient:
             await self._send_cancel(msg_id)
             raise
         except (ConnectionError, RuntimeError) as exc:
-            raise BridgeError(f"KT channel write failed: {exc}") from exc
+            raise BridgeLostError(f"KT channel write failed: {exc}") from exc
         finally:
             self._pending.pop(msg_id, None)
 
@@ -135,4 +135,4 @@ class ChannelClient:
     def _fail(self, reason: str) -> None:
         for future in self._pending.values():
             if not future.done():
-                future.set_exception(BridgeError(reason))
+                future.set_exception(BridgeLostError(reason))

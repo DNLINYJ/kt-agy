@@ -79,6 +79,10 @@ class BridgeError(AgyError):
     """A failure on the local channel between agy-launched helpers and KT."""
 
 
+class BridgeLostError(BridgeError):
+    """The connection broke after a request was sent: KT may have carried it out."""
+
+
 class BridgeAuthError(BridgeError, PermissionError):
     """A channel peer presented a wrong or missing token."""
 

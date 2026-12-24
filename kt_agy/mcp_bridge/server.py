@@ -2,7 +2,8 @@
 
 Run as ``python -m kt_agy.mcp_bridge.server --channel <file> [--scope S]``.
 Each ``tools/list`` asks KT afresh, and a lost channel is reopened from the
-connection file on the next request.
+connection file on the next request. A call whose connection broke is not sent
+again, because KT may have run it.
 """
 
 import argparse
@@ -23,12 +24,17 @@ from kt_agy.channel.protocol import (
     ROLE_BRIDGE,
     channel_path,
 )
-from kt_agy.errors import BridgeError
+from kt_agy.errors import BridgeError, BridgeLostError
 from kt_agy.mcp_bridge.host import ImagePart, ToolResult, ToolSpec
 
 logger = get_logger(__name__)
 
 SERVER_NAME = "kt"
+OUTCOME_UNKNOWN = (
+    "The outcome of this call is unknown: the connection to KohakuTerrarium broke "
+    "while it ran, so it may have done its work. Look at what it should have changed "
+    "before you repeat it."
+)
 
 
 class ChannelLink:
@@ -44,10 +50,10 @@ class ChannelLink:
         client = await self._connected()
         try:
             return await client.request(method, {"scope": self.scope, **params})
-        except BridgeError:
-            if not client.closed:
-                raise
+        except BridgeLostError:
             self._client = None
+            if method != METHOD_TOOLS_LIST:
+                raise
             client = await self._connected()
             return await client.request(method, {"scope": self.scope, **params})
 
@@ -103,6 +109,9 @@ def build_server(link: ChannelLink, name: str = SERVER_NAME) -> Server:
                 METHOD_TOOLS_CALL, {"name": tool, "arguments": arguments or {}}
             )
             result = ToolResult.from_wire(reply or {})
+        except BridgeLostError as exc:
+            logger.warning("KT channel broke during a call", tool=tool, error=str(exc))
+            result = ToolResult.text(OUTCOME_UNKNOWN, True)
         except BridgeError as exc:
             logger.warning("KT tool call failed on the channel", error=str(exc))
             result = ToolResult.text(f"KohakuTerrarium is not reachable: {exc}", True)

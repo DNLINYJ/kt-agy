@@ -1,12 +1,15 @@
 """A real MCP stdio client talking to the bridge process, which talks to KT."""
 
+import asyncio
 import base64
+import dataclasses
 import sys
 from contextlib import asynccontextmanager
 
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
+from kt_agy.channel.protocol import write_info
 from kt_agy.channel.server import ChannelServer
 from kt_agy.launch import bootstrap
 from kt_agy.mcp_bridge.config import (
@@ -100,6 +103,84 @@ async def test_bridge_serves_the_requested_scope(tmp_path):
         async with bridge_session(server.info_path, "researcher") as session:
             assert [t.name for t in (await session.list_tools()).tools] == ["ping"]
             assert (await session.call_tool("ping", {})).content[0].text == "pong"
+
+
+class Line:
+    """The line between the bridge and KT, which can be cut and then works again."""
+
+    def __init__(self):
+        self._ends: list[asyncio.StreamWriter] = []
+
+    @asynccontextmanager
+    async def to(self, kt, path):
+        async def carry(reader, writer):
+            try:
+                while data := await reader.read(65536):
+                    writer.write(data)
+            except ConnectionError:
+                pass
+            finally:
+                writer.close()
+
+        async def accept(reader, writer):
+            kt_reader, kt_writer = await asyncio.open_connection(kt.host, kt.port)
+            self._ends += [writer, kt_writer]
+            await asyncio.gather(carry(reader, kt_writer), carry(kt_reader, writer))
+
+        relay = await asyncio.start_server(accept, kt.host, 0)
+        port = relay.sockets[0].getsockname()[1]
+        write_info(path, dataclasses.replace(kt, port=port))
+        try:
+            yield path
+        finally:
+            self.cut()
+            relay.close()
+
+    def cut(self) -> None:
+        for end in self._ends:
+            end.close()
+        self._ends.clear()
+
+
+async def test_a_broken_line_runs_no_call_twice(tmp_path):
+    line = Line()
+    ran: list[str] = []
+    listed: list[int] = []
+
+    class Host(FunctionToolHost):
+        async def list_tools(self):
+            listed.append(1)
+            if len(listed) == 2:
+                line.cut()
+                await asyncio.sleep(30)
+            return await super().list_tools()
+
+    host = Host()
+
+    async def push(args):
+        ran.append(args["city"])
+        if args["city"] == "Kyoto":
+            line.cut()
+            await asyncio.sleep(30)
+        return ToolResult.text("pushed")
+
+    host.add(ToolSpec("push", "Send the commits away.", SCHEMA), push)
+    async with ChannelServer(tmp_path / "kt.json", tool_hosts={"default": host}) as kt:
+        async with line.to(kt.info, tmp_path / "line.json") as path:
+            async with bridge_session(path) as session:
+                await session.list_tools()
+                # The list only tells what there is, so it is asked for again.
+                again = await session.list_tools()
+                assert [t.name for t in again.tools] == ["push"]
+
+                broken = await session.call_tool("push", {"city": "Kyoto"})
+                assert broken.isError is True
+                assert "outcome of this call is unknown" in broken.content[0].text
+                assert ran == ["Kyoto"]
+
+                then = await session.call_tool("push", {"city": "Oslo"})
+                assert then.content[0].text == "pushed"
+                assert ran == ["Kyoto", "Oslo"]
 
 
 async def test_bridge_reports_unreachable_kt_as_tool_error(tmp_path):
