@@ -5,7 +5,7 @@ import asyncio
 import pytest
 
 from kohakuterrarium.errors import LLMNotConfiguredError
-from kohakuterrarium.llm.discovery import DiscoveredModel
+from kohakuterrarium.llm.discovery.discovery import DiscoveredModel
 
 from kt_agy import discovery
 from kt_agy.creature.defaults import save_defaults
