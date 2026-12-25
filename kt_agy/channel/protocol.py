@@ -24,6 +24,9 @@ LINE_LIMIT = 64 * 1024 * 1024
 
 ROLE_BRIDGE = "bridge"
 ROLE_HOOK = "hook"
+# Of the shell helper: MCP itself after the handshake, and one hook as one line.
+ROLE_MCP = "mcp"
+ROLE_HOOK_LINE = "hook-line"
 
 METHOD_TOOLS_LIST = "tools/list"
 METHOD_TOOLS_CALL = "tools/call"

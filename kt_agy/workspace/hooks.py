@@ -12,7 +12,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from kt_agy.launch import module_argv
+from kt_agy.launch import helper_argv, module_argv, starts_python
 
 HOOK_MODULE = "kt_agy.workspace.hook_command"
 HOOK_NAME = "kt-agy"
@@ -47,6 +47,9 @@ def hook_command(
     python: str | None = None,
     on_error: str = "deny",
 ) -> str:
+    if python is None and not starts_python():
+        command, args = helper_argv("hook", [str(channel_file), event, on_error])
+        return join_command([command, *args])
     command, args = module_argv(
         HOOK_MODULE,
         ["--channel", str(channel_file), "--event", event, "--on-error", on_error],
