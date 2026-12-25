@@ -81,6 +81,8 @@ class AgyTurnMixin:
     def _init_agy_turn_state(self) -> None:
         self._agy_turn: AgyTurn | None = None
         self._agy_last_usage: dict[str, Any] = {}
+        # The id of the last message of the last turn; "" from an agy that names none.
+        self._agy_place = ""
         self._agy_compaction = CompactionWatch()
 
     def _agy_blocks(self, inputs: list[ExternalInput]) -> list[ContentBlock]:
@@ -96,7 +98,11 @@ class AgyTurnMixin:
         turn.requests.append(task)
         turn.changed.set()
 
+    def harness_place(self) -> str:
+        return self._agy_place
+
     async def run_turn(self, inputs: list[ExternalInput]) -> None:
+        self._agy_place = ""
         try:
             session = await self._agy_ensure()
         except AgyError as exc:
@@ -255,6 +261,8 @@ class AgyTurnMixin:
 
     async def _agy_handle(self, turn: AgyTurn, event: ev.SessionEvent) -> None:
         host = self.host
+        if isinstance(event, (ev.AgentMessageChunk, ev.AgentThoughtChunk)):
+            self._agy_place = event.message_id or self._agy_place
         match event:
             case ev.AgentMessageChunk():
                 content = event.content

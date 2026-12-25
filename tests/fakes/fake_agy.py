@@ -65,6 +65,9 @@ def argv_value(flag: str) -> str | None:
     return None
 
 
+# From this version on it copies sessions, also from an earlier message.
+VERSION = os.environ.get("FAKE_AGY_VERSION", "1.5.20")
+FORKS = tuple(map(int, VERSION.split("."))) >= (1, 5, 28)
 GEMINI_DIR = argv_value("--gemini-dir")
 AGENT = argv_value("--agent")
 STATE_FILE = (
@@ -194,9 +197,10 @@ def update(session_id: str, body: dict) -> None:
 
 
 def chunk(session_id: str, text: str, kind: str = "agent_message_chunk") -> None:
-    update(
-        session_id, {"sessionUpdate": kind, "content": {"type": "text", "text": text}}
-    )
+    body = {"sessionUpdate": kind, "content": {"type": "text", "text": text}}
+    if FORKS:
+        body["messageId"] = f"step-{len(history.get(session_id, []))}"
+    update(session_id, body)
 
 
 def ask(method: str, params: dict) -> dict:
@@ -741,6 +745,7 @@ def handle(message: dict) -> None:
                             "close": {},
                             "load": {},
                             "list": {},
+                            **({"fork": {}} if FORKS else {}),
                         },
                         "_meta": {"antigravity": {"systemPrompt": {"append": True}}},
                     },
@@ -803,6 +808,26 @@ def handle(message: dict) -> None:
                     error={"code": -32002, "message": f"session {sid} not found"},
                 )
                 return
+            open_session(sid, params)
+            reply(msg_id, session_result(sid))
+        case "session/fork" if FORKS:
+            meta = params.get("_meta") or {}
+            air = (meta.get("jetbrains") or {}).get("air") or {}
+            fork, said = air.get("fork") or {}, history.get(params["sessionId"])
+            if said is None:
+                reply(msg_id, error={"code": -32002, "message": "Session not found"})
+                return
+            steps = {f"step-{n}": n for n in range(1, len(said) + 1)}
+            upto = len(said)
+            if fork.get("version") == 1:
+                upto = steps.get(fork.get("messageId"))
+            if upto is None:
+                reply(msg_id, error={"code": -32602, "message": "unknown messageId"})
+                return
+            counter["session"] += 1
+            sid = f"s-{counter['session']}"
+            history[sid] = said[:upto]
+            save_state()
             open_session(sid, params)
             reply(msg_id, session_result(sid))
         case "session/list":

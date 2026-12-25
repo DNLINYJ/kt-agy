@@ -42,6 +42,11 @@ def system_prompt_meta(append: str) -> dict[str, Any]:
     return {"antigravity": {"systemPrompt": {"append": append}}}
 
 
+def fork_meta(message_id: str) -> dict[str, Any]:
+    """``_meta`` for session/fork that names the last message of the copy."""
+    return {"jetbrains": {"air": {"fork": {"version": 1, "messageId": message_id}}}}
+
+
 def stdio_mcp_server(
     name: str, command: str, args: list[str], env: dict[str, str] | None = None
 ) -> dict[str, Any]:
@@ -207,6 +212,28 @@ class AcpClient:
             additional_directories,
             meta,
         )
+
+    async def fork_session(
+        self,
+        session_id: str,
+        cwd: Path,
+        mcp_servers: list[dict[str, Any]] | None = None,
+        *,
+        after: str,
+        system_prompt_append: str | None = None,
+    ) -> AcpSession:
+        """``session/fork``: a new session with the history of ``session_id`` up to the end
+        of the turn that the message ``after`` is of."""
+        params = self._session_params(
+            cwd, mcp_servers, system_prompt_append, None, fork_meta(after)
+        )
+        params["sessionId"] = session_id
+        result = await self.connection.request("session/fork", params)
+        if not isinstance(result, dict) or not result.get("sessionId"):
+            raise AcpProtocolError(f"session/fork returned no sessionId: {result!r}")
+        session = self._open(str(result["sessionId"]))
+        session.apply_result(result)
+        return session
 
     async def list_sessions(
         self, cwd: Path | None = None, cursor: str | None = None

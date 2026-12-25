@@ -2,7 +2,8 @@
 
 Each creature gets ``<KT config dir>/kt-agy/creatures/<name>-<id>``. The path
 is saved in the harness state, so a resumed creature reopens the same home
-(agy keeps its conversations there). A home whose creature never had a
+(agy keeps its conversations there). A copy of the KT session gets a copy of
+the home. A home whose creature never had a
 session store is deleted when the creature stops. A home of a persisted
 creature records its KT session file in ``kt/session.json``, so the
 Settings dashboard can list homes whose KT session was deleted.
@@ -12,8 +13,10 @@ import json
 import os
 import re
 import shutil
+import sqlite3
 import time
 import uuid
+from contextlib import closing
 from pathlib import Path
 from typing import Any
 
@@ -25,6 +28,7 @@ from kt_agy.workspace.layout import AgyHome
 
 _UNSAFE = re.compile(r"[^A-Za-z0-9_.-]+")
 AGENT_NAME = "kt-creature"
+_OF_SQLITE = ("-wal", "-shm", "-journal")
 
 
 def homes_root() -> Path:
@@ -51,6 +55,47 @@ def remove_home(home: AgyHome) -> None:
     if root.parent != homes_root().resolve():
         return
     shutil.rmtree(root, ignore_errors=True)
+
+
+def copy_home(home: AgyHome, to: AgyHome) -> AgyHome:
+    """Copy what agy keeps in ``home``, also while it runs. Can be to_thread.
+
+    KT's own files, logs and locks stay behind; a database is copied as it is after its
+    last finished change.
+    """
+    root = home.root
+    for folder, folders, names in os.walk(root):
+        here = Path(folder)
+        if here == root:
+            folders[:] = [name for name in folders if here / name != home.kt_dir]
+        elif here == home.app_data_dir:
+            folders[:] = [name for name in folders if name != "log"]
+        target = to.root / here.relative_to(root)
+        target.mkdir(parents=True, exist_ok=True)
+        for name in names:
+            if name.endswith(".lock") or _is_beside(name, names):
+                continue
+            if _is_database(here / name):
+                _copy_database(here / name, target / name)
+            else:
+                shutil.copy2(here / name, target / name)
+    return to
+
+
+def _is_database(path: Path) -> bool:
+    with open(path, "rb") as file:
+        return file.read(16) == b"SQLite format 3\0"
+
+
+def _is_beside(name: str, names: list[str]) -> bool:
+    """Whether SQLite keeps this file for one of ``names`` while that is in use."""
+    return any(name.endswith(end) and name[: -len(end)] in names for end in _OF_SQLITE)
+
+
+def _copy_database(path: Path, target: Path) -> None:
+    source = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)
+    with closing(source), closing(sqlite3.connect(target)) as copy:
+        source.backup(copy)
 
 
 class HomeError(AgyError, ValueError):

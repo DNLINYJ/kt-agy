@@ -2,8 +2,10 @@
 
 import json
 import os
+import sqlite3
 import subprocess
 import sys
+from contextlib import closing
 
 import pytest
 
@@ -11,6 +13,7 @@ from kt_agy.acp.process import PID_MARKER
 from kt_agy.creature.home import (
     HomeError,
     HomeInUseError,
+    copy_home,
     has_live_process,
     homes_root,
     list_homes,
@@ -139,3 +142,27 @@ def test_remove_saved_home_refuses_used_unknown_and_outside_names(
         homes_root().resolve() / free.root.name
     )
     assert not free.root.exists()
+
+
+def test_a_home_is_copied_while_agy_writes_in_it(tmp_path):
+    home, to = AgyHome(tmp_path / "one").prepare(), AgyHome(tmp_path / "two")
+    data = home.app_data_dir / "conversations"
+    data.mkdir(parents=True)
+    (home.app_data_dir / "log").mkdir()
+    (home.app_data_dir / "log" / "cli.log").write_text("busy")
+    (home.app_data_dir / "settings.json").write_text("{}")
+    home.channel_file.write_text("{}")
+    with closing(sqlite3.connect(data / "c-1.db")) as db:
+        db.execute("PRAGMA journal_mode=WAL")
+        db.execute("CREATE TABLE steps (said TEXT)")
+        db.execute("INSERT INTO steps VALUES ('plum')")
+        db.commit()
+        assert (data / "c-1.db-wal").exists()
+        db.execute("INSERT INTO steps VALUES ('half a step')")
+        copy_home(home, to)
+    copied = to.app_data_dir / "conversations"
+    assert [one.name for one in copied.iterdir()] == ["c-1.db"]
+    with closing(sqlite3.connect(copied / "c-1.db")) as db:
+        assert db.execute("SELECT said FROM steps").fetchall() == [("plum",)]
+    assert (to.app_data_dir / "settings.json").exists()
+    assert not to.channel_file.exists() and not (to.app_data_dir / "log").exists()

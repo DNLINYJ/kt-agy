@@ -14,6 +14,7 @@ from kt_agy.creature.harness import AgyHarnessMixin
 from kt_agy.creature.model import AgyModelMixin
 from kt_agy.creature.status import AgyStatusMixin
 from kt_agy.creature.turn import AgyTurnMixin
+from kt_agy.kt.forks import FORKS
 
 
 class AgyCreature(
@@ -39,6 +40,7 @@ class AgyCreature(
             "compaction",
             "thoughts",
             "images",
+            *FORKS,
         }
     )
 

@@ -11,12 +11,15 @@ import asyncio
 import json
 from pathlib import Path
 
+import pytest
 
 from kohakuterrarium.core.channel import ChannelMessage
 from kohakuterrarium.core.config.types import AgentConfig, InputConfig, OutputConfig
+from kohakuterrarium.studio.persistence.fork import fork_session_handler
 from kohakuterrarium.terrarium.engine.engine import Terrarium
 
 from kt_agy.creature import AgyCreature
+from kt_agy.kt.forks import FORKS
 
 CONFIG = """\
 name: agyc
@@ -171,3 +174,45 @@ class TestAgyCreatureInTerrarium:
             assert [p.name for p in home.parent.iterdir()] == [home.name]
             history = [m["content"] for m in again.conversation_history]
             assert "echo after resume" in history
+
+    @pytest.mark.skipif(
+        not FORKS, reason="this KohakuTerrarium does not ask for copies"
+    )
+    @pytest.mark.parametrize("version", ["1.6.4", "1.5.20"])
+    async def test_a_copy_of_the_session_and_its_original_go_their_own_ways(
+        self, kt_agy_installed, agy_on_path, tmp_path, version
+    ):
+        agy = agy_on_path
+        agy.version(version)
+        copies = version == "1.6.4"
+        sessions = tmp_path / "sessions"
+        sessions.mkdir()
+        folder = creature_folder(tmp_path)
+        (folder / "config.yaml").write_text(CONFIG.partition("output_wiring")[0])
+
+        async with Terrarium(pwd=str(tmp_path), session_dir=str(sessions)) as engine:
+            first = await engine.add_creature(str(folder), creature_id="agyc")
+            for fruit in ("plum", "pear", "fig"):
+                await first.agent.run(f"echo {fruit}")
+            store = engine._session_stores[first.graph_id]
+            made = await fork_session_handler(
+                Path(store.path), at_turn=2, agent="agyc", store=store
+            )
+            async with await Terrarium.resume(made["path"]) as other:
+                copy = other.get_creature("agyc").agent
+                heard = (await copy.run("recall")).text
+                if copies:
+                    assert heard == "heard before: echo plum / echo pear"
+                else:
+                    assert heard == "heard before: nothing"
+                    assert "[user]: echo pear" in prompts(agy)[-1]
+                    assert "fig" not in prompts(agy)[-1]
+                await copy.run("echo quince")
+                heard = (await first.agent.run("recall")).text
+                assert heard == "heard before: echo plum / echo pear / echo fig"
+                homes = [c.harness_state()["home"] for c in (first.agent, copy)]
+                assert homes[0] != homes[1]
+                assert len(list(Path(homes[0]).parent.iterdir())) == 2
+            async with await Terrarium.resume(made["path"]) as later:
+                copy = later.get_creature("agyc").agent
+                assert (await copy.run("recall")).text.endswith("echo quince")

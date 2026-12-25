@@ -11,6 +11,7 @@ the same agy session, so agy keeps its conversation. Never mid-turn.
 """
 
 import asyncio
+import sqlite3
 from pathlib import Path
 from typing import Any
 
@@ -24,6 +25,7 @@ from kt_agy.creature import registry
 from kt_agy.creature.defaults import load_defaults
 from kt_agy.creature.home import (
     AGENT_NAME,
+    copy_home,
     new_home,
     remove_home,
     saved_home,
@@ -34,6 +36,7 @@ from kt_agy.creature.policy import ApprovalBroker, CreatureHookHost
 from kt_agy.creature.render import KT_SERVER
 from kt_agy.creature.tools import CreatureToolHost
 from kt_agy.errors import (
+    AcpCapabilityError,
     AcpAuthRequired,
     AcpRpcError,
     AgyError,
@@ -49,6 +52,8 @@ logger = get_logger(__name__)
 
 CLOSE_TIMEOUT = 5.0
 STATE_VERSION = 1
+# No message of agy has this id.
+NO_MESSAGE = "kohakuterrarium-no-such-message"
 
 
 class AgyHarnessMixin:
@@ -71,6 +76,8 @@ class AgyHarnessMixin:
         self._agy_client: AcpClient | None = None
         self._agy_session: AcpSession | None = None
         self._agy_session_id: str | None = None
+        # The message after which the session is to be cut into one of this creature's own.
+        self._agy_fork_at: str | None = None
         self._agy_applied: tuple | None = None
         self._agy_launched: tuple | None = None
         self._agy_saved_config: dict[str, str] = {}
@@ -134,6 +141,8 @@ class AgyHarnessMixin:
             "thought_level": self._agy_saved_config.get("thought_level"),
             "mode": self._agy_saved_config.get("mode"),
         }
+        if self._agy_fork_at is not None:
+            state["fork_at"] = self._agy_fork_at
         if session is not None:
             state["model"] = session.option_value("model") or state["model"]
             state["thought_level"] = session.option_value("thought_level")
@@ -157,6 +166,30 @@ class AgyHarnessMixin:
                 creature=self.config.name,
                 error=str(exc),
             )
+
+    async def fork_harness(self, state: dict[str, Any], place: str) -> None:
+        """Go on in a home of its own with a copy of the agy session, cut after ``place``.
+
+        Raises:
+            AgySessionLostError: agy makes no such copy. KohakuTerrarium then gives a new
+                conversation what was said before as text.
+        """
+        saved = saved_home(state.get("home"))
+        if saved is None or not state.get("session_id"):
+            raise AgySessionLostError(f"The agy home is gone: {state.get('home')}")
+        home = new_home(self.config.name)
+        try:
+            await asyncio.to_thread(copy_home, saved, home)
+            await self.restore_harness(
+                {**state, "home": str(home.root), "fork_at": place}
+            )
+        except (AgySessionLostError, OSError, sqlite3.Error) as exc:
+            async with self._agy_lock:
+                await self._agy_stop_process()
+                self._agy_home, self._agy_home_used = None, False
+                self._agy_session_id = self._agy_fork_at = None
+            await asyncio.to_thread(remove_home, home)
+            raise AgySessionLostError(f"agy made no copy: {exc}") from exc
 
     async def system_prompt_changed(self, prompt: str) -> None:
         logger.debug(
@@ -255,6 +288,7 @@ class AgyHarnessMixin:
         if isinstance(session_id, str) and session_id != self._agy_session_id:
             await self._agy_stop_process()
             self._agy_session_id = session_id
+        self._agy_fork_at = state.get("fork_at") or None
         self._agy_saved_config = {
             key: str(state[key])
             for key in ("thought_level", "mode")
@@ -339,15 +373,19 @@ class AgyHarnessMixin:
         session: AcpSession | None = None
         if self._agy_session_id:
             try:
-                session = await client.resume_session(
-                    self._agy_session_id,
-                    Path(cwd),
-                    servers,
-                    system_prompt_append=append,
-                )
+                if self._agy_fork_at is not None:
+                    session = await self._agy_fork(client, Path(cwd), servers, append)
+                else:
+                    session = await client.resume_session(
+                        self._agy_session_id,
+                        Path(cwd),
+                        servers,
+                        system_prompt_append=append,
+                    )
             except AcpAuthRequired:
                 raise
-            except AcpRpcError as exc:
+            except (AcpRpcError, AcpCapabilityError) as exc:
+                self._agy_fork_at = None
                 if restoring:
                     lost, self._agy_session_id = self._agy_session_id, None
                     raise AgySessionLostError(
@@ -371,10 +409,38 @@ class AgyHarnessMixin:
             )
         self._agy_session = session
         self._agy_session_id = session.session_id
+        self._agy_fork_at = None
         self._agy_home_used = True
         self._agy_applied = signature
         await self._agy_apply_config(session)
         await self._agy_mark_session()
+
+    async def _agy_fork(
+        self, client: AcpClient, cwd: Path, servers: list, append: str | None
+    ) -> AcpSession:
+        """A session of its own, cut after the message ``_agy_fork_at``.
+
+        Raises:
+            AcpCapabilityError: This agy copies no sessions, or only whole ones.
+        """
+        if client.session_capabilities.get("fork") is None:
+            raise AcpCapabilityError("This agy cannot copy a session")
+        try:
+            whole = await client.fork_session(
+                self._agy_session_id, cwd, after=NO_MESSAGE
+            )
+        except AcpAuthRequired:
+            raise
+        except AcpRpcError:
+            return await client.fork_session(
+                self._agy_session_id,
+                cwd,
+                servers,
+                after=self._agy_fork_at,
+                system_prompt_append=append,
+            )
+        await whole.close()
+        raise AcpCapabilityError("This agy copies only whole sessions")
 
     async def _agy_mark_session(self) -> None:
         """Record the KT session file in the home (for the homes dashboard)."""

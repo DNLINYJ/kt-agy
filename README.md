@@ -245,8 +245,14 @@ Owner actions (`POST /api/extensions/owner/call`, owner `package:kt-agy`):
 - agy sends thoughts only on some turns.
 - A prompt, folder or tool-set change restarts agy at the next turn (a few
   seconds); the conversation is kept through `session/resume`.
-- A forked KT session shares the agy conversation of its parent up to the
-  fork, and both continue the same agy session id.
+- A session that goes on from an answer in a new one ("Go on from here in a new
+  session", `/fork`) gets a copy of the agy home and, with `session/fork`, a copy of
+  the agy conversation up to that answer; both then go their own ways. This needs
+  agy 1.5.28, KohakuTerrarium 3.0, and an answer given with this version of kt-agy
+  or a later one. Otherwise a new agy conversation begins and is given what was said
+  before as text, and the chat says so. Under KohakuTerrarium 2.x both sessions go on
+  in one agy conversation. Files that agy wrote into its home for the conversation are
+  copied too, but the conversation names them where they were.
 - The MCP bridge and hook command run with the KT process's Python
   (`sys.executable`); a packaged app whose executable is not a Python
   interpreter needs that interpreter mode. agy runs the hook command through
