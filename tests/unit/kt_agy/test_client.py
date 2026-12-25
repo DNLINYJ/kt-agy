@@ -1,6 +1,7 @@
 """AcpClient against the scripted fake agy process."""
 
 import asyncio
+import os
 
 import pytest
 
@@ -275,11 +276,12 @@ async def test_wrong_protocol_version_is_refused_and_process_stopped(
     assert not client.process.running
 
 
+@pytest.mark.skipif(os.name == "nt", reason="the stand-in outlives its shell")
 async def test_close_kills_a_process_that_ignores_eof_and_sigterm(fake_agy, tmp_path):
     fake_agy.mode("hang")
     client = make_client(fake_agy, tmp_path)
     await client.start()
     code = await asyncio.wait_for(client.process.close(timeout=0.5), 10)
     await client.close()
-    assert code
+    assert code is not None and code < 0
     assert not client.process.running
