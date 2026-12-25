@@ -67,7 +67,7 @@ class CreatureHookHost:
         self.creature_name = creature_name
 
     async def pre_tool_use(self, call: HookCall) -> HookDecision:
-        if is_kt_tool(call.tool_name):
+        if is_kt_tool(call.tool_name, call.args):
             return HookDecision("auto_approve")
         kt_name, view = kt_view(call.tool_name, call.args)
         try:
@@ -133,7 +133,8 @@ class ApprovalBroker:
         return len(self._open)
 
     async def __call__(self, request: PermissionRequest) -> PermissionOutcome:
-        if is_kt_tool(call_name(request.tool_call)):
+        asked = request.tool_call
+        if is_kt_tool(call_name(asked), call_args(asked)):
             return await allow_once(request)
         if not request.options:
             return PermissionOutcome(None)
@@ -142,7 +143,7 @@ class ApprovalBroker:
             {"id": o.option_id, "label": o.name or o.option_id, "style": _style(o.kind)}
             for o in request.options
         ]
-        title = request.tool_call.get("title") or call_name(request.tool_call)
+        title = asked.get("title") or call_name(asked)
         ask = asyncio.ensure_future(
             self.host.request_approval(
                 f"agy wants to run: {title}",

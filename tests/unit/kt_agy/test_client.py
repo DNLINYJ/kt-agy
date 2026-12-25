@@ -111,7 +111,7 @@ async def test_stream_yields_thoughts_text_usage_then_turn_end(fake_agy, tmp_pat
         "cachedReadTokens": 5,
         "cachedWriteTokens": 0,
         "thoughtTokens": 3,
-        "totalTokens": 42,
+        "totalTokens": 47,
     }
 
 

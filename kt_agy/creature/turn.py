@@ -302,7 +302,7 @@ class AgyTurnMixin:
         call_id = event.tool_call_id
         raw = event.raw
         turn.tool_calls = True
-        if call_id in turn.kt_calls or is_kt_tool(call_name(raw)):
+        if call_id in turn.kt_calls or is_kt_tool(call_name(raw), call_args(raw)):
             turn.kt_calls.add(call_id)
             return
         host = self.host

@@ -135,8 +135,11 @@ class TestHookHost:
         denied = await hooks.pre_tool_use(call("run_command", {"CommandLine": "ls"}))
         assert denied.decision == "deny"
         assert denied.reason.startswith("KT policy check failed")
-        kt = await hooks.pre_tool_use(call("mcp_kt_glob", {}))
-        assert kt.decision == "auto_approve"
+        for kt in (
+            call("mcp_kt_glob", {}),
+            call("call_mcp_tool", {"ServerName": "kt", "ToolName": "glob"}),
+        ):
+            assert (await hooks.pre_tool_use(kt)).decision == "auto_approve"
 
 
 class TestApprovals:

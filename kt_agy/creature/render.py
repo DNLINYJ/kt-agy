@@ -14,6 +14,8 @@ from kt_agy.mcp_bridge.host import ImagePart, TextPart, ToolResult
 
 KT_SERVER = "kt"
 KT_TOOL_PREFIX = f"mcp_{KT_SERVER}_"
+# The agy tool that calls any MCP tool, KT's too (agy 1.6 and later).
+MCP_CALL = "call_mcp_tool"
 SUBAGENT_PREFIX = "subagent_"
 OUTPUT_LIMIT = 20000
 
@@ -96,8 +98,10 @@ def call_name(raw: dict[str, Any]) -> str:
     return str(raw.get("name") or raw.get("title") or "tool")
 
 
-def is_kt_tool(name: str) -> bool:
-    """Whether an agy tool name is a KT tool served by the bridge."""
+def is_kt_tool(name: str, args: dict[str, Any]) -> bool:
+    """Whether an agy tool call is one of a KT tool served by the bridge."""
+    if name == MCP_CALL:
+        return args.get("ServerName") == KT_SERVER
     return name.startswith(KT_TOOL_PREFIX)
 
 
@@ -167,7 +171,10 @@ def plan_text(entries: list[dict[str, Any]]) -> str:
 def turn_usage(
     prompt_usage: dict[str, Any] | None, used: int | None, size: int | None
 ) -> dict[str, Any]:
-    """``emit_usage`` keys from the prompt result usage and the last usage_update."""
+    """``emit_usage`` keys from the prompt result usage and the last usage_update.
+
+    agy counts the cached input beside ``inputTokens``; KT's ``prompt_tokens`` holds it.
+    """
     usage: dict[str, Any] = {}
     keys = {
         "inputTokens": "prompt_tokens",
@@ -181,6 +188,9 @@ def turn_usage(
         value = (prompt_usage or {}).get(source)
         if isinstance(value, (int, float)):
             usage[target] = int(value)
+    if "prompt_tokens" in usage:
+        usage["prompt_tokens"] += usage.get("cached_tokens", 0)
+        usage["prompt_tokens"] += usage.get("cache_creation_input_tokens", 0)
     if used is not None:
         usage["context_used"] = used
     if size:

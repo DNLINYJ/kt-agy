@@ -41,9 +41,9 @@ class TestOutput:
                 [thought] = out.of("assistant_reasoning")
                 assert thought["reasoning_content"] == "thinking..."
                 usage = out.of("token_usage")[-1]
-                assert (usage["prompt_tokens"], usage["completion_tokens"]) == (42, 2)
+                assert (usage["prompt_tokens"], usage["completion_tokens"]) == (45, 2)
                 assert (usage["cached_tokens"], usage["reasoning_tokens"]) == (5, 3)
-                assert usage["total_tokens"] == 42
+                assert (usage["total_tokens"], usage["context_tokens"]) == (47, 42)
                 assert len(out.of("token_usage")) == 1
 
                 await creature.run("plan")

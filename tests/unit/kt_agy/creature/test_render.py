@@ -113,7 +113,9 @@ class TestToolCalls:
         assert call_name({"name": "run_command", "title": "ls"}) == "run_command"
         assert call_name({"title": "ls"}) == "ls"
         assert call_name({}) == "tool"
-        assert is_kt_tool("mcp_kt_glob") and not is_kt_tool("mcp_other_glob")
+        assert is_kt_tool("mcp_kt_glob", {}) and not is_kt_tool("mcp_other_glob", {})
+        assert is_kt_tool("call_mcp_tool", {"ServerName": "kt", "ToolName": "glob"})
+        assert not is_kt_tool("call_mcp_tool", {"ServerName": "o", "ToolName": "kt"})
 
     def test_args_drop_tool_summary(self):
         raw = {"rawInput": {"CommandLine": "ls", "toolSummary": "list"}}
@@ -175,19 +177,19 @@ def test_turn_usage_maps_agy_keys():
             "cachedReadTokens": 5,
             "cachedWriteTokens": 1,
             "thoughtTokens": 3,
-            "totalTokens": 42,
+            "totalTokens": 48,
             "extra": "x",
         },
         30,
         1000,
     )
     assert usage == {
-        "prompt_tokens": 40,
+        "prompt_tokens": 46,
         "completion_tokens": 2,
         "cached_tokens": 5,
         "cache_creation_input_tokens": 1,
         "reasoning_tokens": 3,
-        "total_tokens": 42,
+        "total_tokens": 48,
         "context_used": 30,
         "context_size": 1000,
     }

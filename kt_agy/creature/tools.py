@@ -1,6 +1,6 @@
 """The bridge ``ToolHost`` of an ``AgyCreature``: KT tools and sub-agents.
 
-agy sees each KT tool as ``mcp_kt_<name>`` and each KT sub-agent as
+agy (up to 1.5) sees each KT tool as ``mcp_kt_<name>`` and each KT sub-agent as
 ``mcp_kt_subagent_<name>``. Calls run through the creature's host, so KT's
 plugin chain, activity and session records apply. A cancelled MCP call
 cancels the KT job.

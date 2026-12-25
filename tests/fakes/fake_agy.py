@@ -654,7 +654,7 @@ def run_prompt(msg_id, params: dict) -> None:
                 "cachedReadTokens": 5,
                 "cachedWriteTokens": 0,
                 "thoughtTokens": 3,
-                "totalTokens": 42,
+                "totalTokens": 47,
             },
         },
     )
