@@ -160,7 +160,7 @@ read back and logged.
 | Steering | Input that arrives during a turn is sent as another `session/prompt`; agy folds it into the running turn. |
 | Interrupt | `session/cancel`. agy stops shell commands and cancels the MCP call, which cancels the KT tool. Open approvals are answered "cancelled". |
 | KT plugins (sandbox, permgate, budget, ...) | A generated `hooks.json` `PreToolUse` hook asks KT about every agy built-in tool, named after the KT tool it resembles (`run_command` -> `bash`, `read_file` -> `read`, `write_file` -> `write`, `edit_file` -> `edit`). A plugin can allow, deny (agy reports the reason and continues) or change the arguments. KT's own tools are auto-approved there, because the plugin chain already runs inside the KT tool call. |
-| Approvals | agy's permission prompts become KT confirm dialogs (the same ones permgate uses). No answer in time means reject. A reject ends agy's turn (agy behaviour). |
+| Approvals | agy's permission prompts become KT's own question before a tool call, in the language of the user, with its "Always allow" and "Allow everything, never ask again". What was allowed in KT is not asked about again by agy. No answer in time means reject. A reject ends agy's turn (agy behaviour). |
 | Model switch | Another agy model of the creature's backend, applied before the next turn. |
 | Usage | Token use per turn (input, output, cached, thought tokens) and context fill from agy. |
 | Resume | The agy session id, home folder, model and settings are saved with the KT session. On resume the same home is reopened and the agy session continued with `session/resume` (no replay). If agy no longer has that session, a fresh agy conversation starts and a warning is logged. |

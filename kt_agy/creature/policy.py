@@ -3,7 +3,8 @@
 KT tools reached through the bridge are auto-approved here, because
 ``execute_tool`` already runs KT's plugin chain on them. Every agy built-in
 is checked by ``host.pre_tool_hook`` under the KT tool name it resembles,
-and agy's permission requests become ``host.request_approval`` dialogs.
+and agy's permission requests become KT's own question before a tool call. A
+call the user allowed there is not asked about again by agy.
 """
 
 import asyncio
@@ -71,7 +72,9 @@ class CreatureHookHost:
             return HookDecision("auto_approve")
         kt_name, view = kt_view(call.tool_name, call.args)
         try:
-            decision = await self.host.pre_tool_hook(kt_name, view)
+            decision = await self.host.pre_tool_hook(
+                kt_name, view, call_id=call.call_id, call_name=call.tool_name
+            )
         except Exception as exc:
             logger.warning(
                 "KT policy check failed; the agy tool call is denied",
@@ -80,6 +83,7 @@ class CreatureHookHost:
                 error=str(exc),
             )
             return HookDecision("deny", reason=f"KT policy check failed: {exc}")
+        answer = "auto_approve" if decision.agreed else "allow"
         match decision.action:
             case "deny":
                 return HookDecision(
@@ -87,8 +91,8 @@ class CreatureHookHost:
                 )
             case "modify":
                 overwrite = agy_overwrite(call.tool_name, call.args, decision.args)
-                return HookDecision("allow", overwrite=overwrite or None)
-        return HookDecision("allow")
+                return HookDecision(answer, overwrite=overwrite or None)
+        return HookDecision(answer)
 
     async def on_event(self, event: str, payload: dict[str, Any]) -> dict[str, Any]:
         return {}
@@ -100,6 +104,18 @@ def _style(kind: str) -> str:
     if kind in REJECT_KINDS:
         return "danger"
     return "secondary"
+
+
+def asked_call(request: PermissionRequest) -> tuple[str, dict[str, Any]]:
+    """The KT tool name and arguments of the call agy asks about."""
+    call = request.tool_call
+    name, args = kt_view(call_name(call), call_args(call))
+    paths = [
+        str(one["path"])
+        for one in call.get("locations") or []
+        if isinstance(one, dict) and one.get("path")
+    ]
+    return name, args or ({"path": ", ".join(paths)} if paths else {})
 
 
 def approval_details(request: PermissionRequest) -> str:
@@ -140,10 +156,16 @@ class ApprovalBroker:
             return PermissionOutcome(None)
         reject = request.first(REJECT_KINDS)
         options = [
-            {"id": o.option_id, "label": o.name or o.option_id, "style": _style(o.kind)}
+            {
+                "id": o.option_id,
+                "label": o.name or o.option_id,
+                "style": _style(o.kind),
+                "kind": o.kind,
+            }
             for o in request.options
         ]
         title = asked.get("title") or call_name(asked)
+        tool, args = asked_call(request)
         ask = asyncio.ensure_future(
             self.host.request_approval(
                 f"agy wants to run: {title}",
@@ -151,6 +173,10 @@ class ApprovalBroker:
                 options,
                 default=reject.option_id if reject else None,
                 timeout_s=self.timeout_s,
+                tool=tool,
+                args=args,
+                call_id=request.tool_call_id,
+                call_name=call_name(asked),
             )
         )
         self._open.add(ask)

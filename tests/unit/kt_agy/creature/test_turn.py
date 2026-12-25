@@ -96,9 +96,9 @@ class TestTools:
             )
             await until(lambda: creature.output_router.widgets.pending_replies)
             [confirm] = [e for e in out.events if e.type == "confirm"]
-            assert confirm.payload["prompt"] == "agy wants to run: run_command"
-            assert '"CommandLine": "ls"' in confirm.payload["detail"]
-            answer(creature, "allow")
+            assert confirm.payload["tool"] == "bash"
+            assert confirm.payload["job_id"] == out.of("tool_start")[0]["job_id"]
+            answer(creature, "allow_once")
             result = await turn
             assert 'ran run_command {"CommandLine": "ls --safe"' in result.text
             [start] = out.of("tool_start")

@@ -3,6 +3,7 @@
 import asyncio
 
 from kohakuterrarium.builtins.inputs.none import NoneInput
+from kohakuterrarium.builtins.plugins.permgate.plugin import PermGatePlugin
 from kohakuterrarium.modules.plugin.base import BasePlugin, PluginBlockError
 
 from kt_agy.acp.permissions import PermissionOption, PermissionRequest
@@ -156,15 +157,22 @@ class TestApprovals:
         asked = asyncio.create_task(broker(request("run_command")))
         await until(lambda: creature.output_router.widgets.pending_replies)
         [confirm] = [e for e in out.events if e.type == "confirm"]
-        assert confirm.payload["prompt"] == "agy wants to run: ls -la"
-        assert "CommandLine" in confirm.payload["detail"]
-        assert confirm.payload["default"] == "deny"
-        assert [(o["id"], o["style"]) for o in confirm.payload["options"]] == [
-            ("allow", "primary"),
-            ("deny", "danger"),
+        assert confirm.payload["tool"] == "bash"
+        assert [(a["name"], a["value"]) for a in confirm.payload["args"]] == [
+            ("command", "ls -la")
         ]
-        answer(creature, "allow")
+        assert confirm.payload["default"] == "deny"
+        answer(creature, "allow_once")
         assert (await asked).option_id == "allow"
+
+    async def test_a_yes_to_kts_question_is_enough(self, agy, tmp_path):
+        creature, _ = build_agy(tmp_path, plugins=[PermGatePlugin()])
+        hooks = CreatureHookHost(creature.host, "agyc")
+        run = call("run_command", {"CommandLine": "ls"})
+        asked = asyncio.create_task(hooks.pre_tool_use(run))
+        await until(lambda: creature.output_router.widgets.pending_replies)
+        answer(creature, "allow_once")
+        assert (await asked).to_wire() == {"decision": "auto_approve"}
 
     async def test_timeout_rejects(self, agy, tmp_path):
         creature, _ = build_agy(tmp_path)
