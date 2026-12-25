@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from kohakuterrarium.llm.discovery import DiscoveredModel
+from kohakuterrarium.llm.discovery.discovery import DiscoveredModel
 from kohakuterrarium.llm.presets.drafts import catalog_rows
 from kohakuterrarium.llm.profiles.resolve import resolve_controller_llm
 from kohakuterrarium.llm.profiles.variations import (
