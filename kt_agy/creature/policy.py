@@ -20,6 +20,7 @@ from kt_agy.acp.permissions import (
     allow_once,
 )
 from kt_agy.creature.render import call_args, call_name, is_kt_tool
+from kt_agy.kt.questions import about_call, agreed
 from kt_agy.workspace.hook_host import HookCall, HookDecision
 
 logger = get_logger(__name__)
@@ -73,7 +74,9 @@ class CreatureHookHost:
         kt_name, view = kt_view(call.tool_name, call.args)
         try:
             decision = await self.host.pre_tool_hook(
-                kt_name, view, call_id=call.call_id, call_name=call.tool_name
+                kt_name,
+                view,
+                **about_call(call_id=call.call_id, call_name=call.tool_name),
             )
         except Exception as exc:
             logger.warning(
@@ -83,7 +86,7 @@ class CreatureHookHost:
                 error=str(exc),
             )
             return HookDecision("deny", reason=f"KT policy check failed: {exc}")
-        answer = "auto_approve" if decision.agreed else "allow"
+        answer = "auto_approve" if agreed(decision) else "allow"
         match decision.action:
             case "deny":
                 return HookDecision(
@@ -173,10 +176,12 @@ class ApprovalBroker:
                 options,
                 default=reject.option_id if reject else None,
                 timeout_s=self.timeout_s,
-                tool=tool,
-                args=args,
-                call_id=request.tool_call_id,
-                call_name=call_name(asked),
+                **about_call(
+                    tool=tool,
+                    args=args,
+                    call_id=request.tool_call_id,
+                    call_name=call_name(asked),
+                ),
             )
         )
         self._open.add(ask)

@@ -10,7 +10,7 @@ from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException
 
-from kohakuterrarium.api.ext import package_node, require_admin
+from kohakuterrarium.api.ext import require_admin
 
 from kt_agy.creature.home import (
     HomeError,
@@ -19,6 +19,7 @@ from kt_agy.creature.home import (
     list_homes,
     remove_saved_home,
 )
+from kt_agy.kt.node import package_node
 
 router = APIRouter()
 

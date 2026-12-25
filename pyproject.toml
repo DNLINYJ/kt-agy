@@ -4,13 +4,13 @@ build-backend = "hatchling.build"
 
 [project]
 name = "kt-agy"
-version = "0.2.0"
+version = "0.1.4"
 description = "KohakuTerrarium package running your own, signed-in Antigravity CLI (agy) as an external creature."
 readme = "README.md"
 requires-python = ">=3.10"
 license = "Apache-2.0"
 dependencies = [
-    "kohakuterrarium>=3.0.0rc0",
+    "kohakuterrarium>=2.2,<4",
     "mcp>=1.10,<2",
 ]
 

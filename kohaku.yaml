@@ -1,6 +1,7 @@
 name: kt-agy
-version: 0.2.0
-framework: ">=3.0.0rc0,<4.0.0"
+version: 0.1.4
+# 2.2.5 is the first KohakuTerrarium with the ExternalCreature API.
+framework: ">=2.2.5,<4.0.0"
 description: >-
   Run your own, signed-in Google Antigravity CLI (agy) as a KohakuTerrarium
   external creature over ACP. agy keeps its own agent loop; KT tools reach it

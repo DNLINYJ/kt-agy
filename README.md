@@ -4,7 +4,7 @@ A [KohakuTerrarium](https://github.com/Kohaku-Lab/KohakuTerrarium) package that
 runs **your own, already signed-in Google Antigravity CLI (`agy`)** as a KT
 creature: `AgyCreature`, an external creature whose reasoning loop is agy.
 
-Needs KohakuTerrarium 3.0.0 or newer (0.1.x runs on 2.2.5 and later 2.x) and
+Needs KohakuTerrarium 2.2.5 or newer, 3.x too (the `ExternalCreature` API), and
 agy 1.5.0 or newer.
 
 ## Rules this package follows
@@ -160,7 +160,7 @@ read back and logged.
 | Steering | Input that arrives during a turn is sent as another `session/prompt`; agy folds it into the running turn. |
 | Interrupt | `session/cancel`. agy stops shell commands and cancels the MCP call, which cancels the KT tool. Open approvals are answered "cancelled". |
 | KT plugins (sandbox, permgate, budget, ...) | A generated `hooks.json` `PreToolUse` hook asks KT about every agy built-in tool, named after the KT tool it resembles (`run_command` -> `bash`, `read_file` -> `read`, `write_file` -> `write`, `edit_file` -> `edit`). A plugin can allow, deny (agy reports the reason and continues) or change the arguments. KT's own tools are auto-approved there, because the plugin chain already runs inside the KT tool call. |
-| Approvals | agy's permission prompts become KT's own question before a tool call, in the language of the user, with its "Always allow" and "Allow everything, never ask again". What was allowed in KT is not asked about again by agy. No answer in time means reject. A reject ends agy's turn (agy behaviour). |
+| Approvals | agy's permission prompts become KT's own question before a tool call, in the language of the user, with its "Always allow" and "Allow everything, never ask again". What was allowed in KT is not asked about again by agy. KohakuTerrarium 2.x shows agy's own prompt as a plain card. No answer in time means reject. A reject ends agy's turn (agy behaviour). |
 | Model switch | Another agy model of the creature's backend, applied before the next turn. |
 | Usage | Token use per turn (input, output, cached, thought tokens) and context fill from agy. |
 | Resume | The agy session id, home folder, model and settings are saved with the KT session. On resume the same home is reopened and the agy session continued with `session/resume` (no replay). If agy no longer has that session, a fresh agy conversation starts and a warning is logged. |
@@ -261,6 +261,7 @@ Owner actions (`POST /api/extensions/owner/call`, owner `package:kt-agy`):
 | `kt_agy.channel` | Local loopback channel between the helpers that agy starts and the KT process (token-checked TCP on `127.0.0.1`; the connection file is `0600`). |
 | `kt_agy.mcp_bridge` | Stdio MCP server that agy starts; forwards tool listing and calls to a KT tool host. A cancelled MCP call cancels the KT call. A call whose connection breaks is not sent again: agy is told that its outcome is unknown. |
 | `kt_agy.workspace` | Agy home layout, custom agent files, `hooks.json`, and the hook command that asks a KT hook host. |
+| `kt_agy.kt` | What KohakuTerrarium 2.2 and 3.0 have in different places, or only 3.0 has. |
 | `kt_agy.provider` | The `agy` backend's class: model discovery and `kt doctor` only. |
 | `kt_agy.discovery` | The no-prompt `session/new` probe (models, default model, account tier) and its cache. |
 | `kt_agy.ui` | Dashboard UI backend: `status` (agy status check), `owner` (Settings owner), `api` (dashboard routes). The frontend is `ui/` (plain ESM, no build step). |

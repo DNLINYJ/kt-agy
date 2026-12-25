@@ -31,7 +31,7 @@ from kt_agy.creature.render import (
     turn_usage,
 )
 from kt_agy.errors import AcpConnectionClosed, AgyError
-from kt_agy.signs import thinks, works
+from kt_agy.kt.signs import thinks, works
 
 logger = get_logger(__name__)
 

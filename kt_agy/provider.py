@@ -10,12 +10,12 @@ import subprocess
 from typing import Any
 
 from kohakuterrarium.errors import LLMNotConfiguredError
-from kohakuterrarium.llm.discovery.discovery import DiscoveredModel
 
 from kt_agy.acp.process import find_agy
 from kt_agy.creature.defaults import load_defaults
 from kt_agy.discovery import PROBE_CACHE
 from kt_agy.errors import AgyProcessError
+from kt_agy.kt.models import DiscoveredModel
 from kt_agy.variants import agy_variants
 from kt_agy.version import format_version, parse_version, require_supported
 
