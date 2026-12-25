@@ -1,6 +1,5 @@
 """``kt_agy/ui/api.py``: the dashboard's raw routes over a real engine."""
 
-import sys
 from pathlib import Path
 
 import httpx
@@ -123,7 +122,6 @@ async def test_an_open_creature_keeps_its_home_while_agy_does_not_run(
             assert not home.root.exists()
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="the fake agy is POSIX")
 async def test_creatures_homes_and_guarded_removal(
     kt_agy_installed, agy_on_path, tmp_path
 ):
