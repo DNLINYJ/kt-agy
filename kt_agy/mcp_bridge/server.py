@@ -8,6 +8,7 @@ again, because KT may have run it.
 
 import argparse
 import asyncio
+from collections.abc import AsyncIterator, Awaitable, Callable
 from pathlib import Path
 from typing import Any
 
@@ -69,6 +70,20 @@ class ChannelLink:
             return self._client
 
 
+class DirectLink:
+    """The same as :class:`ChannelLink` inside KohakuTerrarium, without a connection."""
+
+    def __init__(self, answer: Callable[[str, dict[str, Any]], Awaitable], scope: str):
+        self._answer = answer
+        self.scope = scope
+
+    async def request(self, method: str, params: dict[str, Any]) -> Any:
+        try:
+            return await self._answer(method, {"scope": self.scope, **params})
+        except ValueError as exc:
+            raise BridgeError(str(exc)) from exc
+
+
 def mcp_content(result: ToolResult) -> list[types.TextContent | types.ImageContent]:
     content: list[types.TextContent | types.ImageContent] = []
     for part in result.parts:
@@ -83,7 +98,7 @@ def mcp_content(result: ToolResult) -> list[types.TextContent | types.ImageConte
     return content
 
 
-def build_server(link: ChannelLink, name: str = SERVER_NAME) -> Server:
+def build_server(link: ChannelLink | DirectLink, name: str = SERVER_NAME) -> Server:
     """The MCP server whose handlers forward to ``link``."""
     server: Server = Server(name)
 
@@ -124,15 +139,47 @@ def build_server(link: ChannelLink, name: str = SERVER_NAME) -> Server:
 
 async def serve(path: Path, scope: str, name: str = SERVER_NAME) -> None:
     link = ChannelLink(path, scope)
-    server = build_server(link, name)
+    try:
+        await _run(build_server(link, name))
+    finally:
+        await link.close()
+
+
+async def _run(server: Server, *streams: Any) -> None:
     options = server.create_initialization_options(
         notification_options=NotificationOptions(tools_changed=True)
     )
-    try:
-        async with stdio_server() as (read_stream, write_stream):
-            await server.run(read_stream, write_stream, options)
-    finally:
-        await link.close()
+    async with stdio_server(*streams) as (read_stream, write_stream):
+        await server.run(read_stream, write_stream, options)
+
+
+class _Lines:
+    """A connection as the two text files that ``stdio_server`` reads and writes."""
+
+    def __init__(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter):
+        self._reader = reader
+        self._writer = writer
+
+    async def __aiter__(self) -> AsyncIterator[str]:
+        while line := await self._reader.readline():
+            yield line.decode("utf-8", "replace")
+
+    async def write(self, text: str) -> None:
+        self._writer.write(text.encode())
+
+    async def flush(self) -> None:
+        await self._writer.drain()
+
+
+async def serve_lines(
+    link: DirectLink,
+    reader: asyncio.StreamReader,
+    writer: asyncio.StreamWriter,
+    name: str = SERVER_NAME,
+) -> None:
+    """Speak MCP on a connection that the shell helper joins to agy."""
+    lines = _Lines(reader, writer)
+    await _run(build_server(link, name), lines, lines)
 
 
 def main(argv: list[str] | None = None) -> None:

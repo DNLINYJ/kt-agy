@@ -19,7 +19,8 @@ agy 1.5.0 or newer.
   yourself (off by default).
 - It has no login of its own. It never reads, copies or stores agy
   credentials, never calls Google APIs and never changes the agy binary. Sign
-  in yourself: run `agy acp --login` in a terminal.
+  in yourself: run `agy acp --login` in a terminal; in KohakuTerrarium's app on a phone, press
+  **Sign in** in its row under Settings, which runs the same command.
 - It needs agy `>= 1.5.0` and checks the version before it starts agy.
 
 ## Install
@@ -262,6 +263,7 @@ Owner actions (`POST /api/extensions/owner/call`, owner `package:kt-agy`):
 | `kt_agy.mcp_bridge` | Stdio MCP server that agy starts; forwards tool listing and calls to a KT tool host. A cancelled MCP call cancels the KT call. A call whose connection breaks is not sent again: agy is told that its outcome is unknown. |
 | `kt_agy.workspace` | Agy home layout, custom agent files, `hooks.json`, and the hook command that asks a KT hook host. |
 | `kt_agy.kt` | What KohakuTerrarium 2.2 and 3.0 have in different places, or only 3.0 has. |
+| `kt_agy.shell` | `helper.sh`: the bridge and the hook command where there is no Python to start, in KohakuTerrarium's app on a phone. KT speaks MCP and answers the hook at its end of the channel; the script only carries lines. |
 | `kt_agy.provider` | The `agy` backend's class: model discovery and `kt doctor` only. |
 | `kt_agy.discovery` | The no-prompt `session/new` probe (models, default model, account tier) and its cache. |
 | `kt_agy.ui` | Dashboard UI backend: `status` (agy status check), `owner` (Settings owner), `api` (dashboard routes). The frontend is `ui/` (plain ESM, no build step). |

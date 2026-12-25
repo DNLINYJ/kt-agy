@@ -22,6 +22,7 @@ from kt_agy.channel.protocol import (
     write_info,
 )
 from kt_agy.mcp_bridge.host import ToolHost, ToolResult
+from kt_agy.mcp_bridge.server import SERVER_NAME, DirectLink, serve_lines
 from kt_agy.workspace.hook_host import HookCall, HookHost
 
 logger = get_logger(__name__)
@@ -85,8 +86,19 @@ class ChannelServer:
         if task is not None:
             self._connections.add(task)
         try:
-            if await self._authenticate(reader, writer):
-                await self._serve(reader, writer)
+            hello = await self._authenticate(reader, writer)
+            if hello is None:
+                return
+            match hello.get("role"):
+                case protocol.ROLE_MCP:
+                    scope = str(hello.get("scope") or DEFAULT_SCOPE)
+                    name = str(hello.get("name") or SERVER_NAME)
+                    link = DirectLink(self.dispatch, scope)
+                    await serve_lines(link, reader, writer, name)
+                case protocol.ROLE_HOOK_LINE:
+                    await self._answer_hook(str(hello.get("event", "")), reader, writer)
+                case _:
+                    await self._serve(reader, writer)
         except (ConnectionError, asyncio.IncompleteReadError):
             pass
         finally:
@@ -96,13 +108,14 @@ class ChannelServer:
 
     async def _authenticate(
         self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter
-    ) -> bool:
+    ) -> dict[str, Any] | None:
+        """What the peer says of itself, or None without the right token."""
         assert self.info is not None
         try:
             line = await asyncio.wait_for(reader.readline(), AUTH_TIMEOUT)
             hello = decode(line)
         except (asyncio.TimeoutError, ValueError):
-            return False
+            return None
         token = hello.get("auth")
         if not isinstance(token, str) or not hmac.compare_digest(
             token.encode(), self.info.token.encode()
@@ -110,10 +123,23 @@ class ChannelServer:
             logger.warning("Refused a KT channel peer with a wrong token")
             writer.write(encode({"ok": False, "error": "unauthorized"}))
             await writer.drain()
-            return False
+            return None
         writer.write(encode({"ok": True}))
         await writer.drain()
-        return True
+        return hello
+
+    async def _answer_hook(
+        self, event: str, reader: asyncio.StreamReader, writer: asyncio.StreamWriter
+    ) -> None:
+        """Answer one hook with one line; a failure answers with none."""
+        try:
+            payload = decode(await reader.readline())
+            result = await self._hook({"event": event, "payload": payload})
+        except Exception as exc:
+            logger.warning("KT hook failed", event=event, error=str(exc))
+            return
+        writer.write(encode(result))
+        await writer.drain()
 
     async def _serve(
         self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter

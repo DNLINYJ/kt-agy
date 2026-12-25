@@ -277,8 +277,8 @@ def _command_of(pid: int) -> str | None:
 def reap_orphans(pid_dir: Path) -> list[int]:
     """Stop recorded ``agy acp`` processes whose owning KT process is gone.
 
-    Can be to_thread. A record is acted on only when the pid still runs
-    ``<binary> acp``; stale records are deleted. Returns the pids signalled.
+    Can be to_thread. A record is acted on only when the pid still runs the
+    binary with ``acp``; stale records are deleted. Returns the pids signalled.
     """
     reaped: list[int] = []
     if not pid_dir.is_dir():
@@ -298,7 +298,9 @@ def reap_orphans(pid_dir: Path) -> list[int]:
         if owner == os.getpid():
             continue
         command = _command_of(pid) if pid_alive(pid) else None
-        if command and f"{record.get('binary')} acp" in command:
+        # A loader may stand before the binary, and name the file behind a link.
+        name = Path(str(record.get("binary"))).name
+        if command and f"{name} acp" in command:
             _signal_group(pid, signal.SIGTERM)
             reaped.append(pid)
             logger.info("Stopped an orphaned agy acp", pid=pid)
