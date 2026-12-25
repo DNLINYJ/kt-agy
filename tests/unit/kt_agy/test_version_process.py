@@ -64,6 +64,7 @@ def test_find_agy(fake_agy, monkeypatch, tmp_path):
         find_agy(str(tmp_path / "missing" / "agy"))
 
 
+@pytest.mark.skipif(os.name == "nt", reason="links and names are those of POSIX")
 def test_locate_agy_names_its_source(fake_agy, monkeypatch, tmp_path):
     binary = str(fake_agy.binary)
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
@@ -129,6 +130,7 @@ def _dead_pid() -> int:
     return proc.pid
 
 
+@pytest.mark.skipif(os.name == "nt", reason="reads the processes with ps")
 async def test_reap_orphans_stops_only_orphaned_agy(fake_agy, tmp_path):
     fake_agy.mode("idle")
     pid_dir = tmp_path / "pids"

@@ -749,7 +749,7 @@ def handle(message: dict) -> None:
                 },
             )
         case "session/new":
-            if params.get("cwd") == "/needs-auth":
+            if os.path.basename(params.get("cwd") or "") == "needs-auth":
                 reply(
                     msg_id, error={"code": -32000, "message": "Authentication required"}
                 )

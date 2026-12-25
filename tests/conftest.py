@@ -83,10 +83,12 @@ class FakeAgy:
     def __init__(self, folder: Path, monkeypatch: pytest.MonkeyPatch):
         self.binary = folder / "agy"
         self.log = folder / "fake_agy.jsonl"
-        self.binary.write_text(
-            f"#!{sys.executable}\n" + FAKE_AGY.read_text(encoding="utf-8"),
-            encoding="utf-8",
-        )
+        if os.name == "nt":
+            self.binary = folder / "agy.cmd"
+            line = f'@"{sys.executable}" -X utf8 "{FAKE_AGY}" %*\n'
+        else:
+            line = f"#!{sys.executable}\n" + FAKE_AGY.read_text(encoding="utf-8")
+        self.binary.write_text(line, encoding="utf-8")
         self.binary.chmod(self.binary.stat().st_mode | stat.S_IXUSR)
         self._monkeypatch = monkeypatch
         monkeypatch.setenv("FAKE_AGY_LOG", str(self.log))
@@ -108,8 +110,6 @@ class FakeAgy:
 
 @pytest.fixture
 def fake_agy(tmp_path, monkeypatch):
-    if os.name == "nt":
-        pytest.skip("the fake agy is a POSIX script")
     folder = tmp_path / "fakebin"
     folder.mkdir()
     return FakeAgy(folder, monkeypatch)

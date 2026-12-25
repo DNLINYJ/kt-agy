@@ -187,6 +187,23 @@ class TestLifecycle:
             assert len(argv_lines(agy)) == 2
             assert sent(agy, "session/resume")[-1]["sessionId"] == "s-1"
 
+    async def test_the_user_is_told_when_agy_loses_the_conversation(
+        self, agy, tmp_path
+    ):
+        creature, out = build_agy(tmp_path)
+        async with creature:
+            await creature.run("echo one")
+            [state] = creature._agy_home.root.rglob("fake_state.json")
+            state.unlink()
+            creature.update_system_prompt("Extra rule.", replace=True)
+            result = await creature.run("recall")
+            assert result.text == "heard before: nothing"
+            assert (await creature.run("sysprompt")).text == "APPEND=Extra rule."
+            assert len(argv_lines(agy)) == 2
+        if hasattr(creature.host, "begins_anew"):
+            [told] = out.of("file_note")
+            assert told["note"]["kind"] == "new_conversation"
+
     async def test_a_failed_start_cleans_up_and_reports(self, agy, tmp_path):
         agy.mode("badproto")
         creature, out = build_agy(tmp_path)

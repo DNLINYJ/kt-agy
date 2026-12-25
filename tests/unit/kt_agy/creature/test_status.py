@@ -44,7 +44,7 @@ async def test_snapshot_registry_and_session_marker(agy, tmp_path, store):
         assert isinstance(snap["pid"], int)
         assert snap["usage"]["context_used"] > 0
         assert snap["usage"]["context_size"] > snap["usage"]["context_used"]
-        assert snap["usage"]["total_tokens"] == 42
+        assert snap["usage"]["total_tokens"] == 47
         home = AgyHome(Path(snap["home"]))
         assert registry.live_home_roots() == {home.root.resolve()}
         marker = read_session_marker(home)

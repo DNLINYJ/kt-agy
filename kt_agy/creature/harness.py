@@ -360,6 +360,11 @@ class AgyHarnessMixin:
                     agy_session=self._agy_session_id,
                     error=str(exc),
                 )
+                if hasattr(self.host, "begins_anew"):
+                    self.host.begins_anew()
+                    signature = self._agy_signature()
+                    prompt = signature[0]
+                    append = None if append is None else (prompt or None)
         if session is None:
             session = await client.new_session(
                 Path(cwd), servers, system_prompt_append=append

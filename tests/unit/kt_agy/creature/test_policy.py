@@ -169,10 +169,11 @@ class TestApprovals:
         creature, _ = build_agy(tmp_path, plugins=[PermGatePlugin()])
         hooks = CreatureHookHost(creature.host, "agyc")
         run = call("run_command", {"CommandLine": "ls"})
-        asked = asyncio.create_task(hooks.pre_tool_use(run))
-        await until(lambda: creature.output_router.widgets.pending_replies)
-        answer(creature, "allow_once")
-        assert (await asked).to_wire() == {"decision": "auto_approve"}
+        async with creature:
+            asked = asyncio.create_task(hooks.pre_tool_use(run))
+            await until(lambda: creature.output_router.widgets.pending_replies)
+            answer(creature, "allow_once")
+            assert (await asked).to_wire() == {"decision": "auto_approve"}
 
     async def test_timeout_rejects(self, agy, tmp_path):
         creature, _ = build_agy(tmp_path)

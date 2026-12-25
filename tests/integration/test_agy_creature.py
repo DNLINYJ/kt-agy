@@ -9,18 +9,14 @@ resume of the saved session into the same agy home and conversation.
 
 import asyncio
 import json
-import sys
 from pathlib import Path
 
-import pytest
 
 from kohakuterrarium.core.channel import ChannelMessage
 from kohakuterrarium.core.config.types import AgentConfig, InputConfig, OutputConfig
 from kohakuterrarium.terrarium.engine.engine import Terrarium
 
 from kt_agy.creature import AgyCreature
-
-pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="the fake agy is POSIX")
 
 CONFIG = """\
 name: agyc
