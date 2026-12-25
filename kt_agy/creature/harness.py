@@ -33,7 +33,12 @@ from kt_agy.creature.options import AgyOptions, parse_options
 from kt_agy.creature.policy import ApprovalBroker, CreatureHookHost
 from kt_agy.creature.render import KT_SERVER
 from kt_agy.creature.tools import CreatureToolHost
-from kt_agy.errors import AcpRpcError
+from kt_agy.errors import (
+    AcpAuthRequired,
+    AcpRpcError,
+    AgyError,
+    AgySessionLostError,
+)
 from kt_agy.mcp_bridge.config import bridge_config_entry, bridge_session_server
 from kt_agy.version import check_agy_version
 from kt_agy.workspace.agent_file import AgentSpec
@@ -136,8 +141,22 @@ class AgyHarnessMixin:
         return state
 
     async def restore_harness(self, state: dict[str, Any]) -> None:
-        """Reopen the saved home and ``session/resume`` the saved agy session."""
-        await self._agy_ensure(state)
+        """Reopen the saved home and ``session/resume`` the saved agy session.
+
+        Raises:
+            AgySessionLostError: agy has it no more. KohakuTerrarium 3.0 then tells the
+                user that a new conversation begins.
+        """
+        try:
+            await self._agy_ensure(state)
+        except AgySessionLostError:
+            raise
+        except AgyError as exc:
+            logger.warning(
+                "agy did not open the saved session; the next turn tries again",
+                creature=self.config.name,
+                error=str(exc),
+            )
 
     async def system_prompt_changed(self, prompt: str) -> None:
         logger.debug(
@@ -212,7 +231,7 @@ class AgyHarnessMixin:
                 await self._agy_stop_process()
                 await self._agy_start_process(signature)
             if self._agy_session is None:
-                await self._agy_open_session(signature)
+                await self._agy_open_session(signature, restoring=state is not None)
             assert self._agy_session is not None
             return self._agy_session
 
@@ -220,11 +239,9 @@ class AgyHarnessMixin:
         """Take over the home and session id of a saved harness state."""
         saved = saved_home(state.get("home"))
         if saved is None:
-            if state.get("home"):
-                logger.warning(
-                    "The saved agy home is gone; agy starts a fresh conversation",
-                    creature=self.config.name,
-                    home=str(state.get("home")),
+            if state.get("session_id"):
+                raise AgySessionLostError(
+                    f"The agy home of this creature is gone: {state.get('home')}"
                 )
             return
         current = self._agy_home
@@ -308,7 +325,12 @@ class AgyHarnessMixin:
             prompt_mode=options.system_prompt_mode,
         )
 
-    async def _agy_open_session(self, signature: tuple) -> None:
+    async def _agy_open_session(self, signature: tuple, restoring: bool) -> None:
+        """Go on with the agy session of this creature, else begin a new one.
+
+        Raises:
+            AgySessionLostError: ``restoring``, and agy does not have the session.
+        """
         client = self._agy_client
         channel_file = self._agy_home.channel_file
         prompt, cwd, _ = signature
@@ -323,7 +345,14 @@ class AgyHarnessMixin:
                     servers,
                     system_prompt_append=append,
                 )
+            except AcpAuthRequired:
+                raise
             except AcpRpcError as exc:
+                if restoring:
+                    lost, self._agy_session_id = self._agy_session_id, None
+                    raise AgySessionLostError(
+                        f"agy cannot go on with its session {lost}: {exc}"
+                    ) from exc
                 logger.warning(
                     "The saved agy session cannot be resumed; agy starts a fresh "
                     "conversation",

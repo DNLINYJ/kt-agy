@@ -11,6 +11,7 @@ from kohakuterrarium.session.store import SessionStore
 
 from kt_agy.creature import AgyCreature
 from kt_agy.creature.home import AGENT_NAME
+from kt_agy.errors import AgySessionLostError
 
 from agy_helpers import (
     MetaRecorder,
@@ -253,24 +254,27 @@ class TestResume:
             fresh_home = Path(flag(argv_lines(agy)[-1], "--gemini-dir"))
             saved = fresh_home.parent / "saved-home"
             saved.mkdir()
-            await creature.restore_harness(
-                {"home": str(saved), "session_id": "s-99", "thought_level": "low"}
-            )
+            with pytest.raises(AgySessionLostError):
+                await creature.restore_harness(
+                    {"home": str(saved), "session_id": "s-99", "thought_level": "low"}
+                )
             assert not fresh_home.exists()
             assert flag(argv_lines(agy)[-1], "--gemini-dir") == str(saved)
-            assert creature.harness_state()["session_id"] != "s-99"
             assert sent(agy, "session/resume")[-1]["sessionId"] == "s-99"
             result = await creature.run("echo ok")
             assert result.text.startswith("ok")
-            assert creature.harness_state()["thought_level"] == "low"
+            state = creature.harness_state()
+            assert state["thought_level"] == "low"
+            assert state["session_id"] not in (None, "s-99")
 
     async def test_a_missing_home_keeps_the_current_one(self, agy, tmp_path):
         creature, _ = build_agy(tmp_path)
         async with creature:
             home = flag(argv_lines(agy)[-1], "--gemini-dir")
-            await creature.restore_harness(
-                {"home": str(tmp_path / "gone"), "session_id": "s-7"}
-            )
+            with pytest.raises(AgySessionLostError):
+                await creature.restore_harness(
+                    {"home": str(tmp_path / "gone"), "session_id": "s-7"}
+                )
             await creature.run("echo ok")
             assert creature.harness_state()["home"] == home
             assert sent(agy, "session/resume") == []

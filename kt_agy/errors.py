@@ -67,6 +67,10 @@ class AcpAuthRequired(AcpRpcError):
         return f"Antigravity is not signed in ({self.rpc_message}). {SIGN_IN_HINT}"
 
 
+class AgySessionLostError(AgyError):
+    """agy no longer has the conversation that a session of KohakuTerrarium names."""
+
+
 class AcpProtocolError(AgyError):
     """``agy acp`` violated the protocol kt-agy expects (bad version, bad shape)."""
 

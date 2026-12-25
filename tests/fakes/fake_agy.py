@@ -8,6 +8,7 @@ JSON-RPC on stdio. Every message it receives is appended to ``$FAKE_AGY_LOG``
 A prompt's first word picks its script:
 
 - ``echo <text>``: a thought, the text, and the prompt block kinds
+- ``recall``: the earlier prompts of the session
 - ``perm``: one tool call that asks ``session/request_permission``
 - ``fs``: asks the client for ``fs/read_text_file``
 - ``wait``: a tool call that runs until ``session/cancel``
@@ -544,6 +545,8 @@ def run_prompt(msg_id, params: dict) -> None:
         chunk(sid, rest)
         kinds = sorted({b.get("type") for b in blocks})
         chunk(sid, f" [{','.join(kinds)}]")
+    elif word == "recall":
+        chunk(sid, f"heard before: {' / '.join(history[sid][:-1]) or 'nothing'}")
     elif word == "perm":
         call = {
             "toolCallId": "c1",

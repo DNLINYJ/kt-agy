@@ -163,7 +163,7 @@ read back and logged.
 | Approvals | agy's permission prompts become KT's own question before a tool call, in the language of the user, with its "Always allow" and "Allow everything, never ask again". What was allowed in KT is not asked about again by agy. KohakuTerrarium 2.x shows agy's own prompt as a plain card. No answer in time means reject. A reject ends agy's turn (agy behaviour). |
 | Model switch | Another agy model of the creature's backend, applied before the next turn. |
 | Usage | Token use per turn (input, output, cached, thought tokens) and context fill from agy. |
-| Resume | The agy session id, home folder, model and settings are saved with the KT session. On resume the same home is reopened and the agy session continued with `session/resume` (no replay). If agy no longer has that session, a fresh agy conversation starts and a warning is logged. |
+| Resume | The agy session id, home folder, model and settings are saved with the KT session. On resume the same home is reopened and the agy session continued with `session/resume` (no replay). If agy no longer has that session, or its home folder is gone, a new agy conversation begins with the next message; KohakuTerrarium 3.0 says so in the chat, 2.x only in its log. What was said before stays readable in KT, but agy does not know it. |
 | Images | Input images (as `data:` URLs) are attached to prompts; images agy replies with are shown. |
 
 ### Where agy keeps its files
