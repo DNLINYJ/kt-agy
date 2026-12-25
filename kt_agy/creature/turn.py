@@ -30,6 +30,7 @@ from kt_agy.creature.render import (
     turn_usage,
 )
 from kt_agy.errors import AcpConnectionClosed, AgyError
+from kt_agy.signs import thinks, works
 
 logger = get_logger(__name__)
 
@@ -260,6 +261,7 @@ class AgyTurnMixin:
                     turn.text.append(event.text)
                     await host.emit_text(event.text)
             case ev.AgentThoughtChunk():
+                thinks()
                 if event.text:
                     await host.emit_thought(event.text)
             case ev.ToolCall() | ev.ToolCallUpdate():
@@ -269,6 +271,7 @@ class AgyTurnMixin:
                 if text:
                     await host.emit_thought(text)
             case ev.UsageUpdate():
+                works()
                 turn.used = event.used if event.used is not None else turn.used
                 turn.size = event.size or turn.size
                 self._agy_last_usage = dict(
