@@ -58,6 +58,22 @@ class TestOutput:
                     for e in events
                 )
 
+    async def test_kt_hears_that_agy_thinks_before_it_answers(self, agy, tmp_path):
+        signs = pytest.importorskip("kohakuterrarium.llm.stream.signs")
+        creature, _out = build_agy(tmp_path)
+        heard = []
+        hears = creature.host.hears
+
+        def listen(sign):
+            heard.append(sign)
+            hears(sign)
+
+        creature.host.hears = listen
+        async with creature:
+            await creature.run("echo hello")
+        assert heard[0] is signs.Sign.WORKS
+        assert signs.Sign.THINKS in heard
+
     async def test_agent_error_text_ends_the_turn_with_an_error(self, agy, tmp_path):
         creature, out = build_agy(tmp_path)
         async with creature:
