@@ -64,7 +64,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--event", default="", help="hook event name")
     parser.add_argument("--on-error", default="deny", choices=("allow", "deny", "ask"))
     args = parser.parse_args(argv)
-    result = answer(args.channel, args.event, args.on_error, sys.stdin.read())
+    # agy writes UTF-8, whatever the code page of Windows is.
+    raw = sys.stdin.buffer.read().decode("utf-8", "replace")
+    result = answer(args.channel, args.event, args.on_error, raw)
     sys.stdout.write(json.dumps(result))
     sys.stdout.flush()
     return 0

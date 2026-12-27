@@ -5,6 +5,8 @@ import json
 import socket
 import sys
 
+import pytest
+
 from kt_agy.channel.protocol import ChannelInfo, write_info
 from kt_agy.channel.server import ChannelServer
 from kt_agy.workspace import render_hooks
@@ -70,6 +72,21 @@ async def test_overwrite_and_deny_answers(tmp_path):
         assert answer == {"decision": "deny", "reason": "KT policy"}
     assert [c.tool_name for c in policy.seen] == ["run_command", "write_file"]
     assert policy.seen[0].conversation_id == "conv-1"
+
+
+@pytest.mark.parametrize("page", ["cp936", "cp950", "cp932"])
+async def test_a_path_in_another_script_arrives(tmp_path, monkeypatch, page):
+    """In these code pages a character may end in a backslash."""
+    monkeypatch.setenv("PYTHONIOENCODING", page)
+    monkeypatch.delenv("PYTHONUTF8", raising=False)
+    path = "E:\\逆向相关\\許功蓋\\日本語\\ああ.md"
+    read = dict(PAYLOAD, toolCall={"name": "read_file", "args": {"Path": path}})
+    policy = Policy()
+    async with ChannelServer(tmp_path / "c.json", hook_host=policy) as server:
+        body = json.dumps(read, ensure_ascii=False)
+        answer = await run_hook(server.info_path, body, "--event", "PreToolUse")
+    assert answer["decision"] == "auto_approve"
+    assert policy.seen[0].args == {"Path": path}
 
 
 async def test_generated_hook_command_line_runs(tmp_path):
