@@ -14,10 +14,10 @@ from kt_agy.acp.process import (
     AgyProcess,
     find_agy,
     locate_agy,
-    pid_alive,
     reap_orphans,
 )
 from kt_agy.errors import AgyNotFoundError, AgyProcessError, AgyVersionError
+from kt_agy.kt.programs import ENDS_ALL, identity_of, runs
 from kt_agy.version import (
     check_agy_version,
     parse_version,
@@ -130,8 +130,68 @@ def _dead_pid() -> int:
     return proc.pid
 
 
-@pytest.mark.skipif(os.name == "nt", reason="reads the processes with ps")
-async def test_reap_orphans_stops_only_orphaned_agy(fake_agy, tmp_path):
+# A KT with one agy, which hangs until it is ended by force.
+KT = """
+import asyncio, sys, time
+from pathlib import Path
+from kt_agy.acp.process import AgyLaunch, AgyProcess
+
+async def main():
+    agy = AgyProcess(AgyLaunch(binary=sys.argv[1], cwd=Path(sys.argv[2])))
+    await agy.start(check_version=False)
+    print("ready", flush=True)
+    time.sleep(60)
+
+asyncio.run(main())
+"""
+
+
+def is_running(pid: int) -> bool:
+    return runs({"pid": pid}, "pid")
+
+
+async def _left(fake_agy) -> int:
+    def told() -> list[int]:
+        return [m["left"] for m in fake_agy.received() if "left" in m]
+
+    await _until(told)
+    return told()[0]
+
+
+async def _until(holds) -> None:
+    end = asyncio.get_running_loop().time() + 20
+    while not holds():
+        assert asyncio.get_running_loop().time() < end
+        await asyncio.sleep(0.05)
+
+
+@pytest.mark.skipif(not ENDS_ALL, reason="this KohakuTerrarium cannot do it")
+@pytest.mark.parametrize("ended", ["agy is closed", "KT is killed"])
+async def test_what_agy_started_ends_with_it(fake_agy, tmp_path, ended):
+    fake_agy.mode("leaves")
+    if ended == "agy is closed":
+        agy = AgyProcess(AgyLaunch(binary=str(fake_agy.binary), cwd=tmp_path))
+        await agy.start(check_version=False)
+        left = await _left(fake_agy)
+        assert is_running(left)
+        assert await agy.close() == 0
+    else:
+        kt = subprocess.Popen(
+            [sys.executable, "-c", KT, str(fake_agy.binary), str(tmp_path)]
+        )
+        left = await _left(fake_agy)
+        assert is_running(left)
+        kt.kill()
+        kt.wait()
+    await _until(lambda: not is_running(left))
+
+
+@pytest.mark.skipif(
+    os.name == "nt" and identity_of(os.getpid()) is None,
+    reason="2.2 does not know a process again on Windows",
+)
+@pytest.mark.parametrize("written_by", ["this version", "0.1.2"])
+async def test_reap_orphans_stops_only_orphaned_agy(fake_agy, tmp_path, written_by):
     fake_agy.mode("idle")
     pid_dir = tmp_path / "pids"
     orphan = AgyProcess(AgyLaunch(binary=str(fake_agy.binary), cwd=tmp_path), pid_dir)
@@ -141,6 +201,8 @@ async def test_reap_orphans_stops_only_orphaned_agy(fake_agy, tmp_path):
     assert data["owner"] == os.getpid()
     assert reap_orphans(pid_dir) == []
     data["owner"] = _dead_pid()
+    if written_by == "0.1.2":
+        del data["identity"]
     record.write_text(json.dumps(data))
     (pid_dir / "999999.json").write_text(
         json.dumps(
@@ -170,7 +232,7 @@ async def test_reap_ignores_a_reused_pid(tmp_path):
         }
         (pid_dir / f"{sleeper.pid}.json").write_text(json.dumps(record))
         assert reap_orphans(pid_dir) == []
-        assert pid_alive(sleeper.pid)
+        assert is_running(sleeper.pid)
         assert list(pid_dir.iterdir()) == []
     finally:
         sleeper.kill()

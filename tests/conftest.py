@@ -20,7 +20,6 @@ os.environ["CODEX_HOME"] = str(_SESSION_CONFIG / "codex")
 
 import pytest  # noqa: E402
 
-from kohakuterrarium.llm.discovery.endpoints import CATALOG_KEY_ENVS  # noqa: E402
 from kohakuterrarium.llm.presets import catalog as presets_mod  # noqa: E402
 from kohakuterrarium.llm.profiles.api_keys import PROVIDER_KEY_MAP  # noqa: E402
 from kohakuterrarium.packages.locations import write_link  # noqa: E402
@@ -28,6 +27,12 @@ from kohakuterrarium.testing.llm_seam import (  # noqa: E402
     forbid_real_providers,
     install_llm_seam,
 )
+
+# KohakuTerrarium 2.2 has them in another place.
+try:
+    from kohakuterrarium.llm.discovery.endpoints import CATALOG_KEY_ENVS
+except ImportError:
+    from kohakuterrarium.llm.catalog_endpoints import CATALOG_KEY_ENVS
 
 FAKE_AGY = Path(__file__).parent / "fakes" / "fake_agy.py"
 

@@ -22,8 +22,9 @@ from typing import Any
 
 from kohakuterrarium.utils.config_dir import config_dir
 
-from kt_agy.acp.process import PID_MARKER, pid_alive
+from kt_agy.acp.process import PID_MARKER
 from kt_agy.errors import AgyError
+from kt_agy.kt.programs import runs
 from kt_agy.workspace.layout import AgyHome
 
 _UNSAFE = re.compile(r"[^A-Za-z0-9_.-]+")
@@ -138,8 +139,7 @@ def has_live_process(home: AgyHome) -> bool:
             continue
         if not isinstance(record, dict) or record.get("marker") != PID_MARKER:
             continue
-        owner = int(record.get("owner", 0) or 0)
-        if pid_alive(owner) or pid_alive(int(record.get("pid", 0) or 0)):
+        if runs(record, "owner") or runs(record, "pid"):
             return True
     return False
 

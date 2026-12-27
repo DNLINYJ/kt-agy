@@ -223,7 +223,7 @@ class TestSteerAndInterrupt:
         async with creature:
             turn = asyncio.create_task(creature.run("wait"))
             await until(lambda: prompts(agy) == ["wait"])
-            creature._processing_task.cancel()
+            await creature.stop()
             await asyncio.gather(turn, return_exceptions=True)
             await until(lambda: sent(agy, "session/cancel"))
             assert creature._agy_turn is None

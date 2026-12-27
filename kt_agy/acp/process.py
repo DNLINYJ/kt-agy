@@ -1,24 +1,30 @@
 """Start, watch and stop one ``agy acp`` process.
 
-Each process runs in its own process group and is recorded in a pid file, so
-a later KT process can find and stop the ones a crashed KT left behind.
+Each process is recorded in a pid file: it tells which home is in use, and a later
+KT process finds and stops the ones that a KT that is gone left behind.
 """
 
 import asyncio
 import json
 import os
 import shutil
-import signal
-import subprocess
-import sys
 import time
 from collections import deque
+from contextlib import suppress
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from kohakuterrarium.utils.logging import get_logger
 
 from kt_agy.errors import AgyNotFoundError, AgyProcessError
+from kt_agy.kt.programs import (
+    end_program,
+    end_recorded,
+    identity_of,
+    proven,
+    runs,
+    start_program,
+)
 from kt_agy.version import check_agy_version
 
 logger = get_logger(__name__)
@@ -136,14 +142,9 @@ class AgyProcess:
         if check_version:
             self.version = await check_agy_version(self.launch.binary)
         if self.pid_dir is not None:
-            reap_orphans(self.pid_dir)
-        kwargs: dict = {}
-        if sys.platform == "win32":
-            kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
-        else:
-            kwargs["start_new_session"] = True
+            await asyncio.to_thread(reap_orphans, self.pid_dir)
         try:
-            self.proc = await asyncio.create_subprocess_exec(
+            self.proc = await start_program(
                 *self.launch.argv(),
                 cwd=str(self.launch.cwd),
                 env=self.launch.environment(),
@@ -151,7 +152,6 @@ class AgyProcess:
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
                 limit=STREAM_LIMIT,
-                **kwargs,
             )
         except OSError as exc:
             raise AgyProcessError(f"Cannot start agy acp: {exc}") from exc
@@ -177,7 +177,7 @@ class AgyProcess:
         return await self.proc.wait()
 
     async def close(self, timeout: float = 5.0) -> int | None:
-        """Close stdin, then terminate and finally kill the process group."""
+        """Close stdin and let agy end; then end what is left, with all it started."""
         proc = self.proc
         if proc is None:
             return None
@@ -186,15 +186,9 @@ class AgyProcess:
                 proc.stdin.close()
             except (OSError, RuntimeError):
                 pass
-        for sig in (None, signal.SIGTERM, getattr(signal, "SIGKILL", None)):
-            if proc.returncode is not None:
-                break
-            if sig is not None:
-                _signal_group(proc.pid, sig)
-            try:
-                await asyncio.wait_for(proc.wait(), timeout)
-            except asyncio.TimeoutError:
-                continue
+        with suppress(asyncio.TimeoutError):
+            await asyncio.wait_for(proc.wait(), timeout)
+        await end_program(proc)
         if proc.returncode is None:
             logger.warning("agy acp did not exit", pid=proc.pid)
         if self._stderr_task is not None:
@@ -220,6 +214,7 @@ class AgyProcess:
         record = {
             "marker": PID_MARKER,
             "pid": self.proc.pid,
+            "identity": identity_of(self.proc.pid),
             "owner": os.getpid(),
             "binary": self.launch.binary,
             "started": time.time(),
@@ -233,52 +228,11 @@ class AgyProcess:
             self._pid_file = None
 
 
-def _signal_group(pid: int, sig: int) -> None:
-    try:
-        if sys.platform == "win32":
-            os.kill(pid, sig)
-        else:
-            os.killpg(pid, sig)
-    except (ProcessLookupError, PermissionError, OSError):
-        pass
-
-
-def pid_alive(pid: int) -> bool:
-    if pid <= 0:
-        return False
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        return True
-    except OSError:
-        return False
-    return True
-
-
-def _command_of(pid: int) -> str | None:
-    """The command line of ``pid`` from ``ps`` (POSIX only)."""
-    if sys.platform == "win32":
-        return None
-    try:
-        out = subprocess.run(
-            ["ps", "-ww", "-o", "command=", "-p", str(pid)],
-            capture_output=True,
-            text=True,
-            timeout=5,
-            check=False,
-        )
-    except (OSError, subprocess.SubprocessError):
-        return None
-    return out.stdout.strip() or None
-
-
 def reap_orphans(pid_dir: Path) -> list[int]:
     """Stop recorded ``agy acp`` processes whose owning KT process is gone.
 
-    Can be to_thread. A record is acted on only when the pid still runs the
-    binary with ``acp``; stale records are deleted. Returns the pids signalled.
+    Can be to_thread. A record is acted on only when its process is proven to be
+    the same one; stale records are deleted. Returns the pids that were ended.
     """
     reaped: list[int] = []
     if not pid_dir.is_dir():
@@ -291,17 +245,11 @@ def reap_orphans(pid_dir: Path) -> list[int]:
             continue
         if not isinstance(record, dict) or record.get("marker") != PID_MARKER:
             continue
-        pid = int(record.get("pid", 0))
-        owner = int(record.get("owner", 0))
-        if owner and owner != os.getpid() and pid_alive(owner):
+        if runs(record, "owner"):
             continue
-        if owner == os.getpid():
-            continue
-        command = _command_of(pid) if pid_alive(pid) else None
-        # A loader may stand before the binary, and name the file behind a link.
-        name = Path(str(record.get("binary"))).name
-        if command and f"{name} acp" in command:
-            _signal_group(pid, signal.SIGTERM)
+        if proven(record):
+            pid = int(record["pid"])
+            end_recorded(pid)
             reaped.append(pid)
             logger.info("Stopped an orphaned agy acp", pid=pid)
         record_file.unlink(missing_ok=True)

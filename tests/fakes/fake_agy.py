@@ -3,7 +3,8 @@
 ``--version`` prints ``$FAKE_AGY_VERSION``. ``acp`` speaks newline-delimited
 JSON-RPC on stdio. Every message it receives is appended to ``$FAKE_AGY_LOG``
 (the command line first, as ``{"argv": [...]}``). ``$FAKE_AGY_MODE`` may be
-``idle`` (sleep forever), ``hang`` (ignore stdin EOF) or ``badproto``.
+``idle`` (sleep forever), ``hang`` (ignore stdin EOF), ``badproto`` or ``leaves``
+(start a program with a session of its own, log ``{"left": pid}``, end at EOF).
 
 A prompt's first word picks its script:
 
@@ -860,6 +861,11 @@ def main() -> None:
             time.sleep(1)
     if MODE == "hang":
         signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    if MODE == "leaves":
+        quiet = dict.fromkeys(("stdin", "stdout", "stderr"), subprocess.DEVNULL)
+        wait = [sys.executable, "-c", "import time; time.sleep(60)"]
+        left = subprocess.Popen(wait, start_new_session=True, **quiet)
+        log({"left": left.pid})
     for line in sys.stdin:
         line = line.strip()
         if not line:
