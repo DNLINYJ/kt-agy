@@ -25,7 +25,7 @@ from kohakuterrarium.utils.config_dir import config_dir
 from kt_agy.acp.process import PID_MARKER
 from kt_agy.errors import AgyError
 from kt_agy.kt.programs import runs
-from kt_agy.workspace.layout import AgyHome
+from kt_agy.workspace.layout import LOGIN_FILE, AgyHome
 
 _UNSAFE = re.compile(r"[^A-Za-z0-9_.-]+")
 AGENT_NAME = "kt-creature"
@@ -61,8 +61,8 @@ def remove_home(home: AgyHome) -> None:
 def copy_home(home: AgyHome, to: AgyHome) -> AgyHome:
     """Copy what agy keeps in ``home``, also while it runs. Can be to_thread.
 
-    KT's own files, logs and locks stay behind; a database is copied as it is after its
-    last finished change.
+    KT's own files, logs, locks and the login stay behind; a database is copied as it is
+    after its last finished change.
     """
     root = home.root
     for folder, folders, names in os.walk(root):
@@ -71,6 +71,7 @@ def copy_home(home: AgyHome, to: AgyHome) -> AgyHome:
             folders[:] = [name for name in folders if here / name != home.kt_dir]
         elif here == home.app_data_dir:
             folders[:] = [name for name in folders if name != "log"]
+            names = [name for name in names if not name.startswith(LOGIN_FILE)]
         target = to.root / here.relative_to(root)
         target.mkdir(parents=True, exist_ok=True)
         for name in names:

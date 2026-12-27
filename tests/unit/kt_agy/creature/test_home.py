@@ -84,7 +84,7 @@ def test_list_homes_reports_size_use_and_session_state(isolated_config, tmp_path
     kept, gone, legacy, running = (new_home(n).prepare() for n in "abcd")
     write_session_marker(kept, str(store), "a")
     write_session_marker(gone, str(tmp_path / "deleted.kohakutr"), "b")
-    (legacy.app_data_dir).mkdir()
+    legacy.app_data_dir.mkdir(exist_ok=True)
     (legacy.app_data_dir / "conv.db").write_bytes(b"0" * 5000)
     os.utime(legacy.app_data_dir / "conv.db", (2_000_000_000, 2_000_000_000))
     (homes_root() / "stray.txt").write_text("not a home")

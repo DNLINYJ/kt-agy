@@ -154,6 +154,7 @@ async def probe_agy(binary: str | None = None) -> AgyProbe:
             await session.close()
         finally:
             await client.close()
+            await asyncio.to_thread(home.lead_to_login)
     return probe
 
 

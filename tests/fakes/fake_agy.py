@@ -4,7 +4,8 @@
 JSON-RPC on stdio. Every message it receives is appended to ``$FAKE_AGY_LOG``
 (the command line first, as ``{"argv": [...]}``). ``$FAKE_AGY_MODE`` may be
 ``idle`` (sleep forever), ``hang`` (ignore stdin EOF), ``badproto`` or ``leaves``
-(start a program with a session of its own, log ``{"left": pid}``, end at EOF).
+(start a program with a session of its own, log ``{"left": pid}``, end at EOF) or
+``no-keyring`` (its login is a file in its app data, see ``account``).
 
 A prompt's first word picks its script:
 
@@ -21,6 +22,7 @@ A prompt's first word picks its script:
   exits non-zero denies the call) and (unless a
   hook auto-approves) a permission request; a reject ends the turn
 - ``builtin <name> <json>``: a built-in tool call with hooks and permission
+- ``whoami``: the account of ``no-keyring``
 - ``sysprompt``: echoes the system prompt (append text or custom agent body)
 - ``brokenagent``: an agent error delivered as message text (after a
   thought for ``thoughtbroken``)
@@ -71,10 +73,9 @@ VERSION = os.environ.get("FAKE_AGY_VERSION", "1.5.20")
 FORKS = tuple(map(int, VERSION.split("."))) >= (1, 5, 28)
 GEMINI_DIR = argv_value("--gemini-dir")
 AGENT = argv_value("--agent")
+APP_DATA = "antigravity-cli"
 STATE_FILE = (
-    os.path.join(GEMINI_DIR, "antigravity-cli", "fake_state.json")
-    if GEMINI_DIR
-    else None
+    os.path.join(GEMINI_DIR, APP_DATA, "fake_state.json") if GEMINI_DIR else None
 )
 
 
@@ -244,6 +245,24 @@ def save_state() -> None:
         data = {"counter": counter["session"], "history": history}
         with open(STATE_FILE, "w", encoding="utf-8") as handle:
             json.dump(data, handle)
+
+
+def account() -> str | None:
+    """Who is signed in, as agy does it without a keyring: the login is a file in the app
+    data. A login that ran out is renewed: a new file takes the place of what was there.
+    """
+    folder = os.path.join(GEMINI_DIR or os.path.expanduser("~/.gemini"), APP_DATA)
+    path = os.path.join(folder, "antigravity-oauth-token")
+    try:
+        with open(path, encoding="utf-8") as handle:
+            login = json.load(handle)
+    except FileNotFoundError:
+        return None
+    if login["expired"]:
+        with open(f"{path}.tmp-1", "w", encoding="utf-8") as handle:
+            json.dump({**login, "expired": False}, handle)
+        os.replace(f"{path}.tmp-1", path)
+    return login["account"]
 
 
 # ── custom agent and hooks ─────────────────────────────────────
@@ -612,6 +631,8 @@ def run_prompt(msg_id, params: dict) -> None:
         outcome = call_tool(sid, name, json.loads(args or "{}"), word == "builtin")
         if outcome == "cancelled":
             stop = "cancelled"
+    elif word == "whoami":
+        chunk(sid, str(account()))
     elif word == "sysprompt":
         agent = agent_file()
         if agent is not None:
@@ -755,7 +776,8 @@ def handle(message: dict) -> None:
                 },
             )
         case "session/new":
-            if os.path.basename(params.get("cwd") or "") == "needs-auth":
+            needs = os.path.basename(params.get("cwd") or "") == "needs-auth"
+            if needs or MODE == "no-keyring" and account() is None:
                 reply(
                     msg_id, error={"code": -32000, "message": "Authentication required"}
                 )

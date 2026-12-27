@@ -1,6 +1,7 @@
 """``kt_agy/creature/harness.py``: agy process, home, session, prompt and resume."""
 
 import json
+import sys
 from contextlib import closing
 from pathlib import Path
 
@@ -10,8 +11,9 @@ from kohakuterrarium.builtins.inputs.none import NoneInput
 from kohakuterrarium.session.store import SessionStore
 
 from kt_agy.creature import AgyCreature
-from kt_agy.creature.home import AGENT_NAME
+from kt_agy.creature.home import AGENT_NAME, copy_home, new_home
 from kt_agy.errors import AgySessionLostError
+from kt_agy.discovery import fetch_models
 
 from agy_helpers import (
     MetaRecorder,
@@ -234,6 +236,55 @@ class TestLifecycle:
             assert result.status == "error" and "agy_path" in result.error
             assert "agy_path" in out.of("processing_error")[-1]["error"]
         assert argv_lines(agy) == []
+
+
+@pytest.mark.skipif(
+    sys.platform in ("win32", "darwin"), reason="agy has the keyring of the system"
+)
+class TestWithoutAKeyring:
+    async def test_one_sign_in_counts_for_every_home(self, agy, tmp_path, store):
+        """Else a phone says "not signed in" however often its user signs in."""
+        agy.mode("no-keyring")
+        login = Path.home() / ".gemini/antigravity-cli/antigravity-oauth-token"
+
+        def sign_in(account: str) -> None:
+            login.parent.mkdir(parents=True, exist_ok=True)
+            login.write_text(json.dumps({"account": account, "expired": True}))
+
+        creature, _ = build_agy(tmp_path)
+        creature.attach_session_store(store)
+        async with creature:
+            # --- the home was there before the login ----------------------
+            result = await creature.run("whoami", raise_on_error=False)
+            assert result.status == "error" and "sign" in result.error.lower()
+            sign_in("first")
+            assert (await creature.run("whoami")).text == "first"
+            assert len(argv_lines(agy)) == 1 and await fetch_models()
+
+            # --- agy renewed it in a file of its own, then another account -
+            sign_in("second")
+            assert (await creature.run("whoami")).text == "second"
+            state = creature.harness_state()
+
+            # --- a copy of the session takes no login along ----------------
+            home = Path(state["home"])
+            own = home / "antigravity-cli" / login.name
+            assert own.is_file() and not own.is_symlink()
+            copied = copy_home(creature._agy_home, new_home("copy"))
+            assert not (copied.app_data_dir / login.name).exists()
+
+        # --- signed out: no home keeps the login ---------------------------
+        login.unlink()
+        homes = tmp_path / "kt" / "kt-agy"
+        assert not [one for one in homes.rglob(f"{login.name}*") if one.is_file()]
+        later, _ = build_agy(tmp_path)
+        later.attach_session_store(store)
+        async with later:
+            await later.restore_harness(state)
+            result = await later.run("whoami", raise_on_error=False)
+            assert result.status == "error" or result.text == "None"
+            sign_in("third")
+            assert (await later.run("whoami")).text == "third"
 
 
 class TestResume:

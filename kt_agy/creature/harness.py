@@ -263,6 +263,8 @@ class AgyHarnessMixin:
             if not self._agy_alive():
                 await self._agy_stop_process()
                 await self._agy_start_process(signature)
+            else:
+                await asyncio.to_thread(self._agy_home.lead_to_login)
             if self._agy_session is None:
                 await self._agy_open_session(signature, restoring=state is not None)
             assert self._agy_session is not None
@@ -468,6 +470,7 @@ class AgyHarnessMixin:
                 logger.debug("agy session/close failed", error=str(exc))
         if client is not None:
             await client.close()
+            await asyncio.to_thread(self._agy_home.lead_to_login)
         if channel is not None:
             await channel.close()
 
