@@ -18,13 +18,10 @@ from kt_agy.version import MIN_AGY_VERSION, format_version, read_version
 LOGIN_COMMAND = SIGN_IN_COMMAND
 
 
-def quota_fields(
-    quota: AgyQuota, *, tier: str | None = None, checked_at: float | None = None
-) -> dict[str, Any]:
+def quota_fields(quota: AgyQuota, *, checked_at: float | None = None) -> dict[str, Any]:
     return {
         "available": True,
         "signed_in": True,
-        "tier": tier,
         **quota.to_dict(),
         "error": None,
         "checked_at": time.time() if checked_at is None else checked_at,
@@ -40,7 +37,6 @@ def _empty_quota(
     return {
         "available": False,
         "signed_in": signed_in,
-        "tier": None,
         "description": None,
         "remaining_credits": None,
         "groups": [],
@@ -50,11 +46,7 @@ def _empty_quota(
 
 
 async def check_quota(
-    agy_path: str | None,
-    *,
-    force: bool = False,
-    cache=QUOTA_CACHE,
-    probe_cache=PROBE_CACHE,
+    agy_path: str | None, *, force: bool = False, cache=QUOTA_CACHE
 ) -> dict[str, Any]:
     """Locate agy, verify its version and read its account quota.
 
@@ -84,8 +76,7 @@ async def check_quota(
         return _empty_quota(
             error=str(exc) or type(exc).__name__, checked_at=time.time()
         )
-    probe = probe_cache.peek(agy_path) if probe_cache is not None else None
-    return quota_fields(quota, tier=probe.tier if probe else None)
+    return quota_fields(quota)
 
 
 def probe_fields(probe: AgyProbe) -> dict[str, Any]:
@@ -171,5 +162,5 @@ async def check_status(
                 signed_in=True, error=str(exc) or type(exc).__name__
             )
         else:
-            status["quota"] = quota_fields(quota, tier=probe.tier)
+            status["quota"] = quota_fields(quota)
     return status

@@ -12,7 +12,8 @@ agy 1.5.0 or newer.
 - **agy owns its loop.** agy decides which tools to call, gets their results
   and ends its turns. KT never uses agy as a model step: the `agy` backend is
   bound to `AgyCreature`, KT refuses it anywhere a model is needed, and the
-  provider class only lists models and runs `kt doctor`.
+  provider class only lists models, reports plan quota windows and runs
+  `kt doctor`.
 - It talks to agy only through supported interfaces: `agy acp` (the Agent
   Client Protocol over stdio), MCP servers, custom agents and hooks. It passes
   `--dangerously-skip-permissions` only when you set `skip_permissions`
@@ -220,11 +221,9 @@ Installed has its switch.
 - **Defaults for agy creatures**: see [Default options](#default-options-settings).
   Under multi-user mode only an admin can save them.
 
-**Settings → Providers → Google Antigravity (agy)**:
-
-- When `Google Antigravity (agy)` is ready on KT 3.0's **Providers** page, its
-  row also renders the 7-day / 5-hour quota usage bars (`used% · left%`) and
-  reset times inline below `Ready`, with an inline **Refresh** control.
+On KohakuTerrarium 3.0.3 and newer, `AgyBackend.plan_windows` (`plan_windows:
+true` in `kohaku.yaml`) also feeds agy's active quota windows into KT's native
+**Settings → Providers** row, `/usage` and `kt usage`.
 
 **agy creatures** tab (raw routes `kt_agy.ui.api:router`, served under
 `/api/ext/kt-agy/`):
@@ -303,7 +302,7 @@ quota only) and `save_defaults` (`{"defaults": {...}}`).
 | `kt_agy.workspace` | Agy home layout, custom agent files, `hooks.json`, and the hook command that asks a KT hook host. |
 | `kt_agy.kt` | What KohakuTerrarium 2.2 and 3.0 have in different places, or only 3.0 has. |
 | `kt_agy.shell` | `helper.sh`: the bridge and the hook command where there is no Python to start, in KohakuTerrarium's app on a phone. KT speaks MCP and answers the hook at its end of the channel; the script only carries lines. |
-| `kt_agy.provider` | The `agy` backend's class: model discovery and `kt doctor` only. |
+| `kt_agy.provider` | The `agy` backend's class: model discovery, plan quota windows and `kt doctor` only. |
 | `kt_agy.discovery` | The no-prompt `session/new` probe (models, default model, account tier) and its cache. |
 | `kt_agy.quota` | Reads account quota from `agy usage --json` (or `agy -p "/usage" --output-format json`) and caches it briefly. |
 | `kt_agy.ui` | Dashboard UI backend: `status` (agy status and quota check), `owner` (Settings owner), `api` (dashboard routes). The frontend is `ui/` (plain ESM, no build step). |

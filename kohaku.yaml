@@ -25,6 +25,7 @@ llm_backends:
       used as a model step; the class only lists models and checks agy.
     credentials: external
     model_discovery: true
+    plan_windows: true
     # Only agy creatures may pick agy models, and agy creatures pick only agy models.
     exclusive_models: true
     locked_creature: true
@@ -114,9 +115,3 @@ ui:
       maxWidth: 240
       order: 40
       description: Remaining agy account quota in sessions with an agy creature.
-    - kind: rail
-      id: providers-bridge
-      label: "agy provider quota"
-      owner: package
-      order: 999
-      description: Shows agy account quota usage inside Settings → Providers.
