@@ -7,6 +7,7 @@ import en from "../i18n/en.json"
 import zhCN from "../i18n/zh-CN.json"
 import register, {
   CreaturesTab,
+  MESSAGES,
   POLL_MS,
   QuotaStatusItem,
   SettingsSection,
@@ -20,13 +21,18 @@ import register, {
   formatBytes,
   formatCountdown,
   formatResetTime,
+  providerBarTone,
   quotaSummary,
   tokensText,
+  translateText,
 } from "../index.js"
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0))
 
-afterEach(() => vi.useRealTimers())
+afterEach(() => {
+  vi.useRealTimers()
+  document.body.innerHTML = ""
+})
 
 const QUOTA = {
   available: true,
@@ -121,16 +127,32 @@ function httpError(statusCode, message) {
   return error
 }
 
-test("registers the settings section, the dashboard tab and the session status item", async () => {
+test("registers settings, tab, status item and providers rail bridge", async () => {
   const host = createMockHost({ package: "kt-agy" })
   await host.register(register)
   expect([...host.registered.settings.keys()]).toEqual(["agy"])
   expect([...host.registered.tab.keys()]).toEqual(["creatures"])
   expect([...host.registered["status-item"].keys()]).toEqual(["quota"])
+  expect([...host.registered.rail.keys()]).toEqual(["providers-bridge"])
+  host.dispose()
 })
 
-test("zh-CN bundle covers every English translation key", () => {
+test("embedded MESSAGES stay in exact sync with en.json and zh-CN.json", () => {
   expect(Object.keys(zhCN).sort()).toEqual(Object.keys(en).sort())
+  expect(MESSAGES.en).toEqual(en)
+  expect(MESSAGES["zh-CN"]).toEqual(zhCN)
+})
+
+test("embedded fallback renders percentages even when host i18n bundles fail to load", () => {
+  // Simulates Tauri desktop app where fetchJson omits session cookies and kt.t returns raw keys.
+  const host = createMockHost({ messages: {}, owner: { state: ownerState(), actions: {} } })
+  expect(translateText(host.kt, "en", "quotaRemaining", { pct: 81 })).toBe("81% remaining")
+  expect(translateText(host.kt, "zh-TW", "quotaRemaining", { pct: 81 })).toBe("剩余 81%")
+  const wrapper = mount(SettingsSection)
+  const buckets = wrapper.findAll("[data-test=quota-bucket]")
+  expect(wrapper.find("[data-test=quota-section]").text()).toContain("Quota usage")
+  expect(buckets[0].find("[data-test=bucket-value]").text()).toContain("81% remaining")
+  expect(buckets[0].find("[data-test=bucket-value]").text()).toContain("19% used")
 })
 
 test("helpers: sizes, context, tokens, quota math, form round trip, error messages", () => {
@@ -158,6 +180,10 @@ test("helpers: sizes, context, tokens, quota math, form round trip, error messag
   expect(bucketTone({ remaining_fraction: 0.8, disabled: true })).toBe("muted")
   expect(bucketTone({ remaining_amount: 0 })).toBe("error")
   expect(bucketTone({ remaining_amount: 12 })).toBe("ok")
+  expect(providerBarTone(19)).toBe("purple")
+  expect(providerBarTone(85)).toBe("amber")
+  expect(providerBarTone(100)).toBe("coral")
+  expect(providerBarTone(null)).toBeNull()
 
   expect(formatCountdown(0)).toBe("")
   expect(formatCountdown(30000)).toBe("<1m")
@@ -209,6 +235,59 @@ test("helpers: sizes, context, tokens, quota math, form round trip, error messag
   expect(activityTone("turn")).toBe("primary")
   expect(errorMessage(httpError(409, "in use"))).toBe("in use")
   expect(errorMessage(new Error("plain"))).toBe("plain")
+})
+
+test("providers portal: injects quota windows into Settings → Providers → Google Antigravity (agy)", async () => {
+  const host = createMockHost({
+    package: "kt-agy",
+    messages: {},
+    routes: { "GET /quota": { ...QUOTA, tier: "Google AI Ultra", remaining_credits: 300 } },
+  })
+  const providerRow = document.createElement("div")
+  providerRow.setAttribute("data-place", "provider:agy")
+  providerRow.setAttribute("data-provider-state", "busy")
+  providerRow.innerHTML = `<p><span data-provider-name>Google Antigravity (agy)</span></p>`
+  document.body.appendChild(providerRow)
+
+  await host.register(register)
+  await flush()
+  expect(providerRow.querySelector("[data-test=provider-usage]")).toBeNull()
+
+  providerRow.setAttribute("data-provider-state", "ready")
+  await flush()
+  await flush()
+  const usageEl = providerRow.querySelector("[data-test=provider-usage]")
+  expect(usageEl).not.toBeNull()
+  expect(providerRow.querySelector("[data-kt-agy-provider-plan]").textContent).toBe(
+    "Google AI Ultra",
+  )
+  const windows = usageEl.querySelectorAll("[data-test=provider-window]")
+  expect(windows).toHaveLength(4)
+  expect(windows[0].textContent).toContain("7 days")
+  expect(windows[0].textContent).toContain("19% used · 81% left")
+  expect(
+    windows[0].querySelector("[data-test=provider-window-bar]").getAttribute("data-tone"),
+  ).toBe("purple")
+  expect(windows[2].textContent).toContain("100% used · 0% left")
+  expect(
+    windows[2].querySelector("[data-test=provider-window-bar]").getAttribute("data-tone"),
+  ).toBe("coral")
+  expect(windows[3].textContent).toContain("disabled")
+  expect(usageEl.querySelector("[data-test=provider-credits]").textContent).toBe("AI credits: 300")
+
+  host.state.locale = "zh-CN"
+  await flush()
+  expect(windows[0].textContent).toContain("7 天")
+  expect(windows[0].textContent).toContain("已用 19% · 剩余 81%")
+
+  usageEl.querySelector("[data-test=provider-refresh]").click()
+  await flush()
+  expect(
+    host.requests.filter((r) => r.path === "/quota" && r.config?.params?.refresh),
+  ).toHaveLength(1)
+
+  host.dispose()
+  expect(providerRow.querySelector("[data-test=provider-usage]")).toBeNull()
 })
 
 test("settings: status, tier, quota usage, models with the current default; no per-model defaults", async () => {

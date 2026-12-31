@@ -114,3 +114,9 @@ ui:
       maxWidth: 240
       order: 40
       description: Remaining agy account quota in sessions with an agy creature.
+    - kind: rail
+      id: providers-bridge
+      label: "agy provider quota"
+      owner: package
+      order: 999
+      description: Shows agy account quota usage inside Settings → Providers.

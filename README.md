@@ -220,6 +220,12 @@ Installed has its switch.
 - **Defaults for agy creatures**: see [Default options](#default-options-settings).
   Under multi-user mode only an admin can save them.
 
+**Settings → Providers → Google Antigravity (agy)**:
+
+- When `Google Antigravity (agy)` is ready on KT 3.0's **Providers** page, its
+  row also renders the 7-day / 5-hour quota usage bars (`used% · left%`) and
+  reset times inline below `Ready`, with an inline **Refresh** control.
+
 **agy creatures** tab (raw routes `kt_agy.ui.api:router`, served under
 `/api/ext/kt-agy/`):
 
